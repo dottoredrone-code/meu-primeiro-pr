@@ -1,5 +1,7 @@
 """K41: legenda karaokê no tempo real de cada palavra (Whisper), alinhada ao texto do roteiro."""
 
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import json
 import re
 import tempfile

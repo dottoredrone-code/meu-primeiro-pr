@@ -1,5 +1,7 @@
 """K37 (spec 14 §E): pedidos para sites no navegador e importação segura."""
 
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import os
 import shutil
 import subprocess

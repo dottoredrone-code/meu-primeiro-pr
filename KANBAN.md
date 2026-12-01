@@ -15,6 +15,7 @@
 ## ✅ Pronto
 | ID | Cartão | Spec |
 |---|---|---|
+| K63 | Testes nunca usam internet nem chaves reais (30/11): trava `TORRALLES_SEM_REDE=1` no produto e bloqueio em `tests/__init__.py`, exigido na primeira linha de todo teste. 591 testes, conferido por outro agente | [19](docs/sdd/19-testes-sem-rede.md) |
 | K61 | Custo certo do Kling (30/11): sem áudio (`gerar_audio = false`, US$ 0,084/s) e estimativa pela duração cobrada; o perfil não muda esses campos. 573 testes com a internet bloqueada, conferido por outro agente. Falta, no próximo clipe pago, ver no painel do fal a cobrança real | [18](docs/sdd/18-imagem-referencia.md) · D20 |
 | K51 | Ollama local na RX 580 (26/11): `ollama_local` troca o `qwen2.5:7b` (texto sem sentido na placa, via Vulkan) pelo `qwen3:latest` (100% na GPU); campo `pensar = false` no `openai_compat` envia `reasoning_effort: none`; bloco `<think>` do começo é retirado, raciocínio sem fechar e `finish_reason = length` viram erro (vai ao próximo); família `qwen`. Teste real: roteiro de 20 s em 36 s e post em 12 s, só pelo Ollama. Primeira carga do modelo ~2 min. Verificado por agente e corrigido | — |
 | K00a | Roteador com fallback por função, provedores e CLI (protótipo) | — |

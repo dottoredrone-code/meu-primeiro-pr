@@ -95,6 +95,9 @@ python -m torralles_studio --config outro.toml status   # config alternativo (ou
   não lista os sons (só o Gemini lista); `TRANSCRICAO_ORDEM=gemini,whisper` volta a ordem antiga. Teste real
   do Whisper: `TESTES_WHISPER=1 python -m unittest tests.test_whisper_local`.
 
+- **Testes sem rede (K63):** rode sempre da raiz. Todo `test_*.py` começa com `from tests import PROTEGIDO`, que bloqueia a
+  internet e apaga as chaves. Agente que confere código usa `TORRALLES_SEM_REDE=1` e não recompila módulos fora dos testes.
+
 ## Git
 - Branch de trabalho: `claude/multi-model-integration-app-g1697x`.
 - Commits pequenos, um cartão por commit, mensagem `tipo(Kxx): descrição` em português.

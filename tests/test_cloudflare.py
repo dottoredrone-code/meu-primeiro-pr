@@ -1,5 +1,7 @@
 """K36: Cloudflare Workers AI (FLUX schnell grátis) e regras de licença que o perfil não pode afrouxar."""
 
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import base64
 import os
 import tempfile

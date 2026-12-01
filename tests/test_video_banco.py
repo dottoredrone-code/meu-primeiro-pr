@@ -1,5 +1,7 @@
 """K40: clipes de banco grátis (Pexels/Pixabay) nas cenas, no lugar da imagem parada."""
 
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import shutil
 import subprocess
 import tempfile

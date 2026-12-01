@@ -1,5 +1,7 @@
 """K38 (spec 03 §3.3, spec 14 §F.2): juiz de visão nas imagens das cenas."""
 
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import json
 import os
 import shutil

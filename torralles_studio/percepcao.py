@@ -14,7 +14,7 @@ import shutil
 from pathlib import Path
 
 from . import ff
-from .rede import ErroProvedor, post_json
+from .rede import ErroProvedor, post_json, sem_rede
 from .seguranca import mascarar
 
 
@@ -220,7 +220,8 @@ def modelo_whisper():
     nome = os.environ.get("WHISPER_MODELO", WHISPER_MODELO_PADRAO)
     if nome not in _MODELOS_WHISPER:
         try:
-            _MODELOS_WHISPER[nome] = WhisperModel(nome, device="cpu", compute_type="int8")
+            _MODELOS_WHISPER[nome] = WhisperModel(
+                nome, device="cpu", compute_type="int8", **({"local_files_only": True} if sem_rede() else {}))
         except Exception as e:  # modelo não baixou (sem internet, disco): lembra e não tenta de novo nesta execução
             _MODELOS_WHISPER[nome] = e
     modelo = _MODELOS_WHISPER[nome]

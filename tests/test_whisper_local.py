@@ -1,5 +1,7 @@
 """K39: transcrição grátis no PC (faster-whisper) antes do Gemini."""
 
+from tests import PROTEGIDO, liberar_rede_na_classe  # noqa: F401 — sem rede nem chaves (K63)
+
 import os
 import shutil
 import tempfile
@@ -114,6 +116,11 @@ class TestWhisperFalhando(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("TESTES_WHISPER"), "baixa o modelo (~460 MB): rode com TESTES_WHISPER=1")
 class TestWhisperDeVerdade(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        liberar_rede_na_classe(cls)  # pode baixar o modelo; sem chaves (K63). Para baixar, rode este módulo sozinho
+        percepcao._MODELOS_WHISPER.clear()  # uma falha anterior, com a trava, não vale aqui
+
     def test_transcreve_e_devolve_tempo_das_palavras(self):
         if not shutil.which("ffmpeg") or not percepcao.whisper_disponivel():
             self.skipTest("sem FFmpeg ou faster-whisper")

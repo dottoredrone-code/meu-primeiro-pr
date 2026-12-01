@@ -1,5 +1,7 @@
 """K35 (spec 14 §A e §F.1): prompts por serviço e checagem antes de gastar cota."""
 
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import unittest
 from types import SimpleNamespace
 

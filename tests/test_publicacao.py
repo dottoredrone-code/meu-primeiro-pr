@@ -1,5 +1,7 @@
 """Capa com título e texto para postar (melhoria tirada dos concorrentes)."""
 
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import json
 import shutil
 import subprocess

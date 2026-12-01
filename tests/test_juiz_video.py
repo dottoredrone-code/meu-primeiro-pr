@@ -1,3 +1,5 @@
+from tests import PROTEGIDO, liberar_rede_na_classe  # noqa: F401 — sem rede nem chaves (K63)
+
 import base64
 import json
 import os
@@ -15,7 +17,6 @@ from torralles_studio.roteador import Roteador
 
 from torralles_studio.config import carregar_env
 
-carregar_env()  # a chave costuma estar no .env: precisa ser lida antes do skipUnless do teste real
 DEMO = Path(__file__).resolve().parent.parent / "exemplos" / "demo_torralles_studio_v2.mp4"
 CRITERIOS = ["gancho", "fluidez", "coesao", "audio", "sincronia"]
 
@@ -197,9 +198,16 @@ class TestAvaliarVideo(unittest.TestCase):
         self.assertEqual(sum(c["peso"] for c in rub.criterios.values()), 100)
 
 
-@unittest.skipUnless(os.environ.get("TORRALLES_TESTE_REAL") == "1" and os.environ.get("GEMINI_API_KEY") and DEMO.exists(),
+@unittest.skipUnless(os.environ.get("TORRALLES_TESTE_REAL") == "1" and DEMO.exists(),
                      "teste real (pago): rode com TORRALLES_TESTE_REAL=1 e GEMINI_API_KEY (no PC)")
 class TestRealDemo(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        liberar_rede_na_classe(cls)  # única classe paga: a trava volta no fim (K63)
+        carregar_env()
+        if not os.environ.get("GEMINI_API_KEY"):
+            raise unittest.SkipTest("falta GEMINI_API_KEY no .env")
+
     def test_demo_devolve_json_na_regua(self):
         from torralles_studio.config import carregar_avaliador
         from torralles_studio.percepcao import avaliar_video

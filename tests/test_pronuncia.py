@@ -1,3 +1,5 @@
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import base64
 import math
 import shutil

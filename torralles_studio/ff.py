@@ -5,9 +5,14 @@
   no log do FFmpeg quebrava a leitura.
 """
 
+import re
 import subprocess
 
-from .rede import ErroProvedor
+from .rede import ErroProvedor, ErroSemRede, sem_rede
+
+# endereço de rede em qualquer argumento, inclusive com os dois-pontos escapados de um filtro (K63)
+_ENDERECO = re.compile(r"(?i)(?:https?|httpproxy|s?ftp|rtmp\w*|rtsp|rtp|srtp?|tcp|tls|udp\w*|sctp|gopher|mms\w*)"
+                       r"\\*:\\*/\\*/")
 
 PRAZO_S = 900      # nenhuma etapa leva tanto: passou disso, o FFmpeg travou
 PRAZO_SONDA_S = 60  # ffprobe só lê o cabeçalho
@@ -23,6 +28,8 @@ def rodar(args, *, prazo=PRAZO_S, cwd=None, binario=False):
     binario=True devolve stdout em bytes (áudio cru); senão, texto UTF-8.
     """
     args = [str(a) for a in args]
+    if sem_rede() and any(_ENDERECO.search(a) for a in args):
+        raise ErroSemRede(f"{args[0]}: endereço de rede recusado por TORRALLES_SEM_REDE=1 (K63)")
     texto = {} if binario else {"text": True, "encoding": "utf-8", "errors": "replace"}
     try:
         return subprocess.run(args, capture_output=True, stdin=subprocess.DEVNULL, cwd=cwd, timeout=prazo, **texto)

@@ -1,5 +1,7 @@
 """K43 (spec 15): painel do Studio no navegador — dados, arquivos, decisões, pedido novo e proteção HTTP."""
 
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import json
 import re
 import tempfile

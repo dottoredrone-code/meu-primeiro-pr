@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import os
 import socket
 import time
 import urllib.error
@@ -28,6 +29,40 @@ class ErroProvedor(Exception):
         self.status = status
         self.temporario = temporario
         self.retry_after = retry_after
+
+
+class ErroSemRede(ErroProvedor):
+    """A trava TORRALLES_SEM_REDE=1 (testes e conferências, K63) recusou um acesso à internet. Nunca é temporário."""
+
+
+def sem_rede():
+    return os.environ.get("TORRALLES_SEM_REDE") == "1"
+
+
+def recusar_se_sem_rede(url):
+    """Com a trava ligada, só aceita o próprio PC."""
+    if not sem_rede():
+        return
+    try:
+        partes = urllib.parse.urlparse(str(url))
+        local = partes.scheme in ("http", "https") and partes.hostname in ("127.0.0.1", "localhost", "::1")
+    except ValueError:
+        local = False
+    if not local:
+        raise ErroSemRede("internet bloqueada por TORRALLES_SEM_REDE=1 (K63)")
+
+
+class _SoLocal(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        recusar_se_sem_rede(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _abrir(req, timeout):
+    """urlopen; com a trava ligada, sem proxy e sem seguir redirecionamento para fora do PC (K63)."""
+    if not sem_rede():
+        return urllib.request.urlopen(req, timeout=timeout)
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _SoLocal()).open(req, timeout=timeout)
 
 
 def _retry_after(cabecalhos):
@@ -90,6 +125,7 @@ def baixar(url, *, timeout=120, permitidos=None, tamanho_maximo=None, prazo_tota
     limite = TAMANHO_MAXIMO_DOWNLOAD if tamanho_maximo is None else tamanho_maximo
     if not dominio_permitido(url, permitidos):
         raise ErroProvedor(f"download recusado: domínio não permitido ({urllib.parse.urlparse(url).hostname})")
+    recusar_se_sem_rede(url)
     abridor = urllib.request.build_opener(_RedirecionamentoSeguro(permitidos))
     req = urllib.request.Request(url, headers={"User-Agent": "torralles-studio/0.1"})
     inicio = relogio()
@@ -125,6 +161,7 @@ def baixar(url, *, timeout=120, permitidos=None, tamanho_maximo=None, prazo_tota
 
 
 def requisitar(url, *, metodo="GET", corpo=None, cabecalhos=None, timeout=120):
+    recusar_se_sem_rede(url)
     cab = {"User-Agent": "torralles-studio/0.1", **(cabecalhos or {})}
     dados = None
     if corpo is not None:
@@ -132,7 +169,7 @@ def requisitar(url, *, metodo="GET", corpo=None, cabecalhos=None, timeout=120):
         cab.setdefault("Content-Type", "application/json")
     req = urllib.request.Request(url, data=dados, headers=cab, method=metodo)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _abrir(req, timeout) as resp:
             return resp.read()
     except urllib.error.HTTPError as e:
         detalhe = e.read()[:300].decode(errors="replace")

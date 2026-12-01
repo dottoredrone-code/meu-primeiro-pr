@@ -25,7 +25,7 @@ python -m torralles_studio avaliar-video "https://www.youtube.com/watch?v=<um v�
 
 Teste real pago do juiz de vídeo dentro da suíte (uns US$ 0,05): defina `TORRALLES_TESTE_REAL=1` antes
 (PowerShell: `$env:TORRALLES_TESTE_REAL="1"`; Linux/Mac: `export TORRALLES_TESTE_REAL=1`) e rode
-`python -m unittest tests.test_juiz_video -v`.
+`python -m unittest tests.test_juiz_video -v`. Só essa classe de teste lê o `.env` e usa a internet (K63).
 
 Cada comando é uma linha só (funciona no PowerShell, no cmd e no terminal do Linux/Mac).
 Se o juiz de vídeo não conseguir avaliar, ele mostra o motivo real (ex.: modelo inexistente, chave, bloqueio).

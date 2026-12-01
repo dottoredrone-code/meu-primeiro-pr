@@ -1,5 +1,7 @@
 """K34 (spec 14 §B e §C): cotas que duram entre execuções e licença por modalidade (D24)."""
 
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import io
 import tempfile
 import unittest

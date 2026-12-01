@@ -1,3 +1,5 @@
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import io
 import unittest
 from unittest import mock
@@ -30,6 +32,11 @@ def abridor_com(resposta):
 
 
 class TestDownloads(unittest.TestCase):
+    def setUp(self):  # o abridor é falso: suspende só a variável, o bloqueio do socket continua (K63)
+        sem_trava = mock.patch.dict("os.environ", {"TORRALLES_SEM_REDE": ""})
+        sem_trava.start()
+        self.addCleanup(sem_trava.stop)
+
     def test_dominios(self):
         self.assertTrue(dominio_permitido("https://v3.fal.media/files/a.mp4"))
         self.assertTrue(dominio_permitido("https://fal.media/a.png"))
@@ -40,22 +47,22 @@ class TestDownloads(unittest.TestCase):
 
     def test_recusa_dominio_fora_da_lista_sem_abrir_conexao(self):
         with mock.patch("urllib.request.build_opener") as abrir:
-            with self.assertRaises(ErroProvedor):
+            with self.assertRaisesRegex(ErroProvedor, "domínio não permitido"):
                 baixar("https://exemplo.com/a.mp4")
             abrir.assert_not_called()
 
     def test_recusa_redirecionamento_para_fora(self):
         resp = RespostaFalsa(b"x", "https://exemplo.com/outro.mp4")
         with abridor_com(resp):
-            with self.assertRaises(ErroProvedor):
+            with self.assertRaisesRegex(ErroProvedor, "redirecionado"):
                 baixar("https://v3.fal.media/a.mp4")
 
     def test_recusa_arquivo_grande_declarado_e_real(self):
         with abridor_com(RespostaFalsa(b"x", "https://fal.media/a", tamanho=10**9)):
-            with self.assertRaises(ErroProvedor):
+            with self.assertRaisesRegex(ErroProvedor, "maior que"):
                 baixar("https://fal.media/a")
         with abridor_com(RespostaFalsa(b"x" * 101, "https://fal.media/a")):
-            with self.assertRaises(ErroProvedor):
+            with self.assertRaisesRegex(ErroProvedor, "maior que 100"):
                 baixar("https://fal.media/a", tamanho_maximo=100)
 
     def test_baixa_dentro_das_regras(self):
@@ -71,13 +78,13 @@ class TestDownloads(unittest.TestCase):
 
     def test_content_length_invalido_vira_erro_de_provedor(self):
         with abridor_com(RespostaFalsa(b"x", "https://fal.media/a", tamanho="abc")):
-            with self.assertRaises(ErroProvedor):
+            with self.assertRaisesRegex(ErroProvedor, "Content-Length inválido"):
                 baixar("https://fal.media/a")
 
     def test_prazo_total(self):
         tempos = iter([0, 1000])
         with abridor_com(RespostaFalsa(b"x" * 10, "https://fal.media/a")):
-            with self.assertRaises(ErroProvedor):
+            with self.assertRaisesRegex(ErroProvedor, "prazo total"):
                 baixar("https://fal.media/a", prazo_total=60, relogio=lambda: next(tempos))
 
     def test_lista_vazia_recusa_tudo(self):

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .cotas import Cotas
 from .provedores import CLASSES
-from .rede import configurar_downloads
+from .rede import configurar_downloads, sem_rede
 from .roteador import Roteador
 from .seguranca import Orcamento
 
@@ -12,8 +12,16 @@ RAIZ = Path(__file__).resolve().parent.parent
 CONFIG_PADRAO = RAIZ / "config" / "fallbacks.toml"
 
 
-def carregar_env(caminho=RAIZ / ".env"):
-    """Lê um arquivo .env simples (CHAVE=valor) sem sobrescrever variáveis já definidas."""
+def carregar_env(caminho=None):
+    """Lê um arquivo .env simples (CHAVE=valor) sem sobrescrever variáveis já definidas.
+
+    Sem caminho, o .env da RAIZ. Com TORRALLES_SEM_REDE=1 (testes, K63) o .env da RAIZ nunca é lido.
+    """
+    real = RAIZ / ".env"
+    caminho = Path(caminho or real)
+    if sem_rede() and (caminho.resolve() == real.resolve()
+                       or (real.exists() and caminho.exists() and caminho.samefile(real))):
+        return
     if not caminho.exists():
         return
     for linha in caminho.read_text(encoding="utf-8-sig").splitlines():

@@ -3,7 +3,7 @@ import base64
 import importlib.util
 from pathlib import Path
 
-from ..rede import ErroProvedor, post_json, requisitar
+from ..rede import ErroProvedor, post_json, recusar_se_sem_rede, requisitar
 from .base import Provedor, salvar
 
 PRAZO_CONVERTER_S = 120  # converter uma fala curta leva segundos: passou disso, o FFmpeg travou
@@ -56,6 +56,7 @@ class EdgeVoz(Provedor):
     def executar(self, texto, saida):
         import edge_tts
 
+        recusar_se_sem_rede("https://speech.platform.bing.com")  # o pacote abre a conexão por conta própria (K63)
         saida = Path(saida)
         saida.parent.mkdir(parents=True, exist_ok=True)
         asyncio.run(edge_tts.Communicate(texto, self.cfg.get("voz", "pt-BR-FranciscaNeural")).save(str(saida)))

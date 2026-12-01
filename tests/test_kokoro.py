@@ -1,5 +1,7 @@
 """K42 (D26): voz Kokoro em português, em processo separado, como última reserva da cadeia de voz."""
 
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import os
 import shutil
 import subprocess

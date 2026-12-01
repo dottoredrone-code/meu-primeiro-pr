@@ -1,3 +1,5 @@
+from tests import PROTEGIDO  # noqa: F401 — sem rede nem chaves (K63)
+
 import unittest
 
 from torralles_studio.fatos import checar_fatos
