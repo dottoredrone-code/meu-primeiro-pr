@@ -194,6 +194,22 @@ class TestOrcamento(unittest.TestCase):
         kling = self._provedor("kling", {"custo_usd_por_segundo": 0.1})  # recebe a duração: cobra a pedida
         self.assertAlmostEqual(Orcamento.estimar(kling, {"duracao": 3}), 0.3)
 
+    def test_kling_conta_a_duracao_cobrada_e_nao_a_pedida(self):
+        import tomllib
+
+        from torralles_studio.config import CONFIG_PADRAO
+        from torralles_studio.seguranca import Orcamento
+
+        cfg = tomllib.loads(CONFIG_PADRAO.read_text(encoding="utf-8"))["provedores"]["fal_kling"]
+        self.assertIs(cfg["gerar_audio"], False)
+        kling = self._provedor("fal_kling", cfg)
+        for pedida, custo in ((4.3, 0.42), (5, 0.42), (5.01, 0.84), (6, 0.84), (12, 0.84), (None, 0.42),
+                              ("abc", 0.42), (float("nan"), 0.84), (float("inf"), 0.84)):
+            with self.subTest(duracao=pedida):
+                self.assertAlmostEqual(Orcamento.estimar(kling, {"duracao": pedida}), custo)
+        self.assertTrue(Orcamento(0.42).cabe(Orcamento.estimar(kling, {"duracao": 4.3})))
+        self.assertFalse(Orcamento(0.42).cabe(Orcamento.estimar(kling, {"duracao": 6})))
+
     def test_reiniciar_zera_o_gasto(self):
         from torralles_studio.seguranca import Orcamento
 

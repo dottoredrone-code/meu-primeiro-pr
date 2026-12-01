@@ -29,6 +29,7 @@ PROPORCOES = {"9:16", "16:9", "1:1", "4:5"}
 # chaves e endereços (segurança), modelo e custo (teto D20 e modelos como dados, KR1), família (juízes).
 CAMPOS_PROIBIDOS = {"classe", "base_url", "familia", "modelo", "custo_usd", "custo_usd_por_segundo", "timeout",
                     "cache", "duracao_padrao_s",
+                    "duracoes", "enviar_duracao", "gerar_audio",  # mudam o que o serviço cobra (K61)
                     # licença, marca d'água e cota são regra do produto (D2, D22, D24): o perfil não afrouxa
                     "somente_nao_comercial", "licenca", "marca_dagua", "cota", "licenca_conferida", "termos",
                     "prompt_por_molde"}

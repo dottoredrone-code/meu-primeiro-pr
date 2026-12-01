@@ -227,7 +227,8 @@ class TestValidacao(unittest.TestCase):
 
     # Regressões da verificação independente (K26): o perfil não fura regras do produto
     def test_perfil_nao_muda_custo_modelo_nem_timeout(self):
-        for campo in ("custo_usd = 0", "custo_usd_por_segundo = 0", 'modelo = "modelo-aposentado"', "timeout = 1"):
+        for campo in ("custo_usd = 0", "custo_usd_por_segundo = 0", 'modelo = "modelo-aposentado"', "timeout = 1",
+                      "duracoes = [3]", "enviar_duracao = false", "gerar_audio = true"):
             with self.subTest(campo=campo):
                 perfis = self.carregar("loja-cha.toml", LOJA + f"[provedores.voz_falsa]\n{campo}\n")
                 self.assertIn("não pode mudar", perfis.erros["loja-cha"])

@@ -46,7 +46,8 @@ class Orcamento:
     @classmethod
     def estimar(cls, provedor, kwargs):
         """Custo previsto. Provedor que não recebe a duração (`enviar_duracao = false`, ex.: Wan) gera e cobra o
-        clipe padrão dele (`duracao_padrao_s`): esse é o mínimo cobrado, mesmo que a cena peça menos."""
+        clipe padrão dele (`duracao_padrao_s`): esse é o mínimo cobrado, mesmo que a cena peça menos.
+        Com `duracoes` (ex.: Kling, 5 ou 10 s), vale a duração aceita: fala de 6 s gera e cobra 10 s."""
         cfg = provedor.cfg
         por_segundo = float(cfg.get("custo_usd_por_segundo", 0))
         try:
@@ -59,6 +60,13 @@ class Orcamento:
             duracao = padrao
         if not cfg.get("enviar_duracao", True):
             duracao = max(duracao, padrao)
+        elif cfg.get("duracoes"):  # o serviço gera e cobra a duração aceita, não a pedida (K61)
+            from .provedores.video import duracao_aceita
+
+            try:
+                duracao = duracao_aceita(duracao, cfg["duracoes"])
+            except (ValueError, OverflowError):  # duração sem sentido (nan, inf): conta a maior aceita
+                duracao = max(float(d) for d in cfg["duracoes"])
         return float(cfg.get("custo_usd", 0)) + por_segundo * duracao
 
     def cabe(self, valor):

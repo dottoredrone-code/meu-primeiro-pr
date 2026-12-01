@@ -54,9 +54,18 @@ class TestContratos(unittest.TestCase):
                  mock.patch("torralles_studio.provedores.video.baixar", return_value=b"mp4"), \
                  mock.patch("torralles_studio.provedores.video.salvar", side_effect=lambda s, d: s):
                 kling.executar(img, "câmera avança", Path(pasta) / "x.mp4", duracao=5)
+                for pedida, cobrada in ((4.3, "5"), (6, "10"), (12, "10")):  # K61: envia a duração que é estimada
+                    kling.executar(img, "p", Path(pasta) / "x.mp4", duracao=pedida)
+                    self.assertEqual(enviado["corpo"]["duration"], cobrada)
+                for valor, enviado_audio in ((True, True), ("false", False)):
+                    with mock.patch.dict(kling.cfg, {"gerar_audio": valor}):
+                        kling.executar(img, "p", Path(pasta) / "x.mp4", duracao=5)
+                        self.assertIs(enviado["corpo"]["generate_audio"], enviado_audio)
+                kling.executar(img, "p", Path(pasta) / "x.mp4", duracao=5)
         self.assertIn("/v3/", enviado["url"])
         self.assertIn("start_image_url", enviado["corpo"])
         self.assertNotIn("image_url", enviado["corpo"])
+        self.assertIs(enviado["corpo"]["generate_audio"], False)  # K61: áudio ligado custa 50% a mais
 
     def test_wan_continua_com_image_url(self):
         wan = montar_provedores(self.dados)["fal_wan"]
@@ -69,6 +78,7 @@ class TestContratos(unittest.TestCase):
             wan.executar("img.png", "p", Path("/tmp/y.mp4"))
         self.assertIn("image_url", corpo)
         self.assertNotIn("duration", corpo)
+        self.assertNotIn("generate_audio", corpo)
 
 
 

@@ -208,10 +208,11 @@ timeout = 300
 # ---------------------------------------------------------------- vídeo
 
 [provedores.fal_kling]
-custo_usd_por_segundo = 0.14  # KR1 24/10/2026: Kling v3 no fal US$ 0,112–0,14/s (a favor do bolso: o maior)
+custo_usd_por_segundo = 0.084  # K61 30/11/2026, página do fal: 0,084/s sem áudio; 0,126/s com áudio
 classe = "fal_video"
 modelo = "fal-ai/kling-video/v3/standard/image-to-video"
 campo_imagem = "start_image_url"  # o Kling v3 usa este nome de parâmetro
+gerar_audio = false  # o serviço liga por padrão e cobra 50% a mais; a montagem não usa o áudio (K61)
 duracoes = [5, 10]  # segundos aceitos (inteiros); a cena pega a menor que cobre a fala e a montagem corta o resto
 chave_env = "FAL_KEY"
 timeout = 900

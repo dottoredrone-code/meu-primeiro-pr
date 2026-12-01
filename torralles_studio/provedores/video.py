@@ -30,6 +30,8 @@ class FalVideo(Provedor):
         corpo = {"prompt": prompt, self.cfg.get("campo_imagem", "image_url"): data_uri(imagem)}
         if self.cfg.get("enviar_duracao", True):
             corpo["duration"] = str(duracao_aceita(duracao, self.cfg.get("duracoes")))
+        if "gerar_audio" in self.cfg:  # o Kling liga o áudio por padrão e cobra mais; a montagem não usa (K61)
+            corpo["generate_audio"] = self.cfg["gerar_audio"] is True  # só true do TOML liga
         r = post_json(f"https://fal.run/{self.modelo}", corpo, {"Authorization": f"Key {self.chave}"}, self.timeout)
         return salvar(saida, baixar(r["video"]["url"], timeout=self.timeout))
 

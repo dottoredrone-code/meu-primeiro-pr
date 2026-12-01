@@ -15,6 +15,7 @@
 ## ✅ Pronto
 | ID | Cartão | Spec |
 |---|---|---|
+| K61 | Custo certo do Kling (30/11): sem áudio (`gerar_audio = false`, US$ 0,084/s) e estimativa pela duração cobrada; o perfil não muda esses campos. 573 testes com a internet bloqueada, conferido por outro agente. Falta, no próximo clipe pago, ver no painel do fal a cobrança real | [18](docs/sdd/18-imagem-referencia.md) · D20 |
 | K51 | Ollama local na RX 580 (26/11): `ollama_local` troca o `qwen2.5:7b` (texto sem sentido na placa, via Vulkan) pelo `qwen3:latest` (100% na GPU); campo `pensar = false` no `openai_compat` envia `reasoning_effort: none`; bloco `<think>` do começo é retirado, raciocínio sem fechar e `finish_reason = length` viram erro (vai ao próximo); família `qwen`. Teste real: roteiro de 20 s em 36 s e post em 12 s, só pelo Ollama. Primeira carga do modelo ~2 min. Verificado por agente e corrigido | — |
 | K00a | Roteador com fallback por função, provedores e CLI (protótipo) | — |
 | K34 | Cotas gratuitas que duram entre execuções (tabela `cotas`, UTC no banco, Brasília na tela; cota esgotada só por padrão declarado ou Retry-After > 1 h), licença por modalidade no perfil (D24), tarefa `video` renomeada para `animar` (apelido mantido) e comando `cotas`; verificado por agente e corrigido | [14](docs/sdd/14-fila-gratuita-midia.md) · D24 |
@@ -126,6 +127,11 @@ K07–K10 prontos em 16/10/2026. Falta só o K06 (roda no PC, com a chave do Gem
 ✅ K34–K38 prontos em 17/11/2026 (verificados por agentes independentes). Testes reais dependem do Diego (veja
 "Bloqueios atuais").
 
+
+### Camada 11 — Custo e fidelidade do produto (spec 18, proposta)
+| ID | Cartão | Spec | Depende de | Aceite |
+|---|---|---|---|---|
+| K62 | Imagem a partir de uma foto com licença, com um só pedido pago por comando | 18 | K61, foto com permissão, termos do modelo | Critérios da spec 18 |
 
 ## 🔁 Recorrentes
 | ID | Cartão | Frequência |

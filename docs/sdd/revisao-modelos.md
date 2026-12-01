@@ -3,6 +3,12 @@
 Revisão mensal. Os preços entram em `config/fallbacks.toml` como **estimativa por chamada** (a favor do bolso),
 usada pelo teto de US$ 1,50 por vídeo (D20). Confirmar sempre na página oficial quando possível.
 
+## 30/11/2026 — só o Kling (K61); a revisão mensal completa continua pendente
+
+| Provedor (config) | Modelo | Preço encontrado | Custo por chamada no config | Antes | Confiança |
+|---|---|---|---|---|---|
+| fal_kling | kling v3 standard | US$ 0,084/s sem áudio; 0,126/s com áudio (ligado por padrão) | 0,084/s com `gerar_audio = false` | 0,14/s | alta ([página do modelo](https://fal.ai/models/fal-ai/kling-video/v3/standard/image-to-video)); falta conferir a cobrança no painel |
+
 ## 24/10/2026 (feita da nuvem; páginas oficiais do Google e de alguns provedores inacessíveis daqui)
 
 | Provedor (config) | Modelo | Preço encontrado | Custo por chamada no config | Antes | Confiança |
