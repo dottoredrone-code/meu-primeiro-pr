@@ -148,11 +148,16 @@ def gerar_voz(roteador, texto, saida):
     return roteador.executar("voz", texto=texto, saida=Path(saida))
 
 
-def gerar_video(roteador, imagem, prompt, saida, duracao=5, proporcao=None, perfil=None, clima=None, cena=None):
+def gerar_video(roteador, imagem, prompt, saida, duracao=5, proporcao=None, perfil=None, clima=None, cena=None, excluir=(),
+                repeticoes=None):
     """proporcao explícita vence; sem ela, vale a do perfil (formato.proporcao). clima: efeitos do zoom local.
     cena: com ela, cada serviço recebe o prompt de movimento no molde dele, já conferido (K35)."""
     proporcao = proporcao or (perfil.formato.get("proporcao") if perfil else None)
     extra = {"clima": clima} if clima else {}
+    if excluir:
+        extra["excluir"] = excluir
+    if repeticoes is not None:
+        extra["repeticoes"] = repeticoes
     if cena is not None:
         from .prompts_midia import neutro_da_cena
 

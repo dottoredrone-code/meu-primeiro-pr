@@ -392,6 +392,154 @@ class TestFabricarPost(unittest.TestCase):
             self.assertTrue(r["revisar_manual"])
 
 
+@unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg não instalado")
+class TestGastoDoPedido(unittest.TestCase):
+    """K19a (spec 20): o teto do pedido soma as execuções e erro de gasto não derruba o trabalhador."""
+
+    def setUp(self):
+        self._d = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # a última batida pode segurar o banco
+        self.addCleanup(self._d.cleanup)
+        self.d = Path(self._d.name)
+
+    def fabricar(self, teto_config=None, perfil_usd=0.06):
+        from unittest import mock
+
+        from torralles_studio.provedores.base import Provedor
+        from torralles_studio.roteador import Roteador
+        from torralles_studio.seguranca import Orcamento
+        from torralles_studio.servico import fabricar_peca
+
+        class Img(Provedor):
+            tipo, chamadas = "imagem", 0
+
+            def configurado(self):
+                return None
+
+            def executar(self, prompt, saida, proporcao=None):
+                Img.chamadas += 1
+                subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=green:s=64x64",
+                                "-frames:v", "1", str(saida)], check=True)
+                return Path(saida)
+
+        pedido, _ = validar_pedido(PEDIDO)
+        rt = Roteador({"img": Img("img", {"custo_usd": perfil_usd})}, {"imagem": ["img"]},
+                      orcamento=Orcamento(teto_config))
+        with mock.patch("torralles_studio.config.carregar_roteador", return_value=rt), \
+                mock.patch("torralles_studio.config.carregar_biblioteca"):
+            r = fabricar_peca(pedido, self.d / "job")
+        return rt, r, Img
+
+    def gasto(self):
+        return json.loads((self.d / "job" / "gasto.json").read_text(encoding="utf-8"))["gasto_usd"]
+
+    def test_vale_o_menor_teto(self):
+        rt, _, _ = self.fabricar(teto_config=0.5)
+        self.assertEqual(rt.orcamento.teto_usd, 0.5)  # o pedido permite 1,50
+        self.assertAlmostEqual(self.gasto(), 0.06)
+
+    def test_vale_o_teto_do_perfil(self):
+        from unittest import mock
+
+        from torralles_studio.perfis import Perfil
+        from torralles_studio.servico import fabricar_peca
+        from torralles_studio.roteador import Roteador
+        from torralles_studio.seguranca import Orcamento
+
+        base, visto = Roteador({}, {}, orcamento=Orcamento(1.5)), {}
+        perfil = mock.Mock(teto_custo_usd=0.5, provedores={}, spec=Perfil)
+        perfil.roteador.return_value = Roteador({}, {}, orcamento=Orcamento(0.5))
+        pedido = {**validar_pedido(PEDIDO)[0], "perfil": "loja-cha"}
+
+        def biblioteca(config):
+            visto["teto"] = perfil.roteador.return_value.orcamento.teto_usd
+            raise RuntimeError("fim do teste")
+
+        with mock.patch("torralles_studio.config.carregar_roteador", return_value=base), \
+                mock.patch("torralles_studio.config.carregar_perfis") as perfis, \
+                mock.patch("torralles_studio.config.carregar_biblioteca", biblioteca), self.assertRaises(RuntimeError):
+            perfis.return_value.obter.return_value = perfil
+            fabricar_peca(pedido, self.d / "job")
+        self.assertEqual(visto["teto"], 0.5)
+
+    def test_registro_ilegivel_falha_o_pedido_de_verdade(self):
+        from contextlib import redirect_stderr
+        from unittest import mock
+
+        from torralles_studio.roteador import Roteador
+
+        s = ServicoPecas(self.d / "b.db", pasta_base=self.d / "pedidos")
+        r = s.enviar(PEDIDO)
+        pasta = self.d / "pedidos" / r["job_id"]
+        pasta.mkdir(parents=True)
+        (pasta / "gasto.json").write_text("{", encoding="utf-8")
+        with mock.patch("torralles_studio.config.carregar_roteador", return_value=Roteador({}, {})), \
+                mock.patch("torralles_studio.config.carregar_biblioteca"), redirect_stderr(io.StringIO()):
+            s.processar_proximo()
+        self.assertEqual(s.consultar(r["job_id"])["status"], "falhou")
+        self.assertEqual((pasta / "gasto.json").read_text(encoding="utf-8"), "{")
+
+    def test_batimento_do_servidor_mantem_a_trava(self):
+        import os
+        import time
+
+        from torralles_studio.gasto import travar
+
+        visto = {}
+
+        def fabricar(pedido, pasta, config=None, trava=None):
+            os.utime(trava.caminho, (1, 1))  # trava "velha": só o batimento pode renová-la (sem depender do relógio)
+            limite = time.monotonic() + 60
+            while trava.caminho.stat().st_mtime == 1 and time.monotonic() < limite:
+                time.sleep(0.05)
+            visto["outra"] = travar(pasta)
+            visto["minha"] = trava.minha()
+            return {"arquivos": []}
+
+        s = ServicoPecas(self.d / "b.db", pasta_base=self.d / "pedidos", fabricar=fabricar)
+        s.INTERVALO_BATIMENTO = 0.1
+        s.enviar(PEDIDO)
+        s.processar_proximo()
+        self.assertEqual(visto, {"outra": None, "minha": True})
+
+    def test_retomada_nao_desconta_duas_vezes(self):
+        self.fabricar()
+        rt, r, img = self.fabricar()
+        self.assertEqual(img.chamadas, 0)  # a imagem já existe
+        self.assertAlmostEqual(rt.orcamento.teto_usd, 1.44)
+        self.assertAlmostEqual(r["custo_usd"], 0.06)
+        self.assertAlmostEqual(self.gasto(), 0.06)
+
+    def test_formato_antigo_do_registro_e_lido(self):
+        (self.d / "job").mkdir()
+        (self.d / "job" / "gasto.json").write_text('{"gasto_usd": 0.5}', encoding="utf-8")
+        _, r, _ = self.fabricar()
+        self.assertAlmostEqual(r["custo_usd"], 0.56)
+
+    def test_erro_de_gasto_falha_o_pedido_e_o_trabalhador_continua(self):
+        from contextlib import redirect_stderr
+
+        from torralles_studio.gasto import ErroGasto
+
+        vez = []
+
+        def fabricar(pedido, pasta, config=None, trava=None):
+            self.assertTrue(trava.minha())
+            vez.append(1)
+            if len(vez) == 1:
+                raise ErroGasto("parei antes de gastar")
+            return {"arquivos": []}
+
+        s = ServicoPecas(self.d / "b.db", pasta_base=self.d / "pedidos", fabricar=fabricar)
+        a, b = s.enviar(PEDIDO), s.enviar(PEDIDO)
+        with redirect_stderr(io.StringIO()):
+            s.processar_proximo()
+            s.processar_proximo()
+        self.assertEqual(s.consultar(a["job_id"])["status"], "falhou")
+        self.assertIn("parei antes de gastar", s.consultar(a["job_id"])["erro"])
+        self.assertIn(s.consultar(b["job_id"])["status"], ("concluido", "aguardando_aprovacao"))
+        self.assertFalse(list((self.d / "pedidos").rglob(".produzindo.trava")))
+
+
 class TestAprovarCancelarETrava(unittest.TestCase):
     """Auditoria 17/11: aprovação/cancelamento, JSON malicioso e um processo por pasta de pedido."""
 

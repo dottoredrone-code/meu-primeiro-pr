@@ -369,6 +369,7 @@ def comando_importar_midia(args):
 
 def comando_produzir(args, roteador, perfil):
     from .config import carregar_biblioteca, carregar_config, carregar_loop
+    from .gasto import ErroGasto, OrcamentoDoVideo, pasta_travada
     from .montagem import ErroMontagem
     from .producao import ErroProducao, pasta_do_tema, produzir_video
     from .pronuncia import conferir_voz
@@ -376,19 +377,21 @@ def comando_produzir(args, roteador, perfil):
 
     pasta = args.pasta or pasta_do_tema(args.tema)
     try:
-        rel = produzir_video(roteador, carregar_loop(roteador, args.config), args.tema, pasta, duracao=args.duracao,
-                             perfil=perfil, pesquisar=args.pesquisa, trilha=args.trilha, bpm=args.bpm,
-                             cfg_montagem=carregar_config(args.config).get("montagem"),
-                             aviso=lambda t: print(t, file=sys.stderr, flush=True),
-                             refazer_roteiro=args.refazer_roteiro, biblioteca=carregar_biblioteca(args.config),
-                             trilha_auto=not args.sem_trilha, capcut=args.capcut, efeitos_auto=not args.sem_efeitos,
-                             publicacao=not args.sem_post, juiz_imagem=not args.sem_juiz_imagem,
-                             video_banco=not args.sem_video_banco,
-                             conferir_voz=None if args.sem_conferir_voz else conferir_voz)
+        with pasta_travada(pasta) as trava:  # primeiro trava, depois lê o gasto da pasta (K19a)
+            roteador.orcamento = OrcamentoDoVideo(roteador.orcamento.teto_usd, pasta, trava)
+            rel = produzir_video(roteador, carregar_loop(roteador, args.config), args.tema, pasta, duracao=args.duracao,
+                                 perfil=perfil, pesquisar=args.pesquisa, trilha=args.trilha, bpm=args.bpm,
+                                 cfg_montagem=carregar_config(args.config).get("montagem"),
+                                 aviso=lambda t: print(t, file=sys.stderr, flush=True),
+                                 refazer_roteiro=args.refazer_roteiro, biblioteca=carregar_biblioteca(args.config),
+                                 trilha_auto=not args.sem_trilha, capcut=args.capcut, efeitos_auto=not args.sem_efeitos,
+                                 publicacao=not args.sem_post, juiz_imagem=not args.sem_juiz_imagem,
+                                 video_banco=not args.sem_video_banco,
+                                 conferir_voz=None if args.sem_conferir_voz else conferir_voz)
     except KeyboardInterrupt:
         print(f"\n✗ interrompido. O que já ficou pronto está em {pasta}; rode de novo para continuar.", file=sys.stderr)
         return 130
-    except (ErroProducao, ErroMontagem, ErroProvedor, OSError) as e:
+    except (ErroProducao, ErroMontagem, ErroProvedor, OSError, ErroGasto) as e:
         print(f"✗ parou: {e}\n  O que já ficou pronto está em {pasta}; rode de novo para continuar.", file=sys.stderr)
         return 1
     for e in rel["etapas"]:
@@ -616,6 +619,7 @@ def comando_benchmark(args):
 def comando_benchmark_produzir(args, pasta):
     from . import benchmark as bm
     from .config import carregar_biblioteca, carregar_config, carregar_loop
+    from .gasto import ErroGasto, OrcamentoDoVideo, pasta_travada
     from .montagem import ErroMontagem
     from .producao import ErroProducao, produzir_video
     from .pronuncia import conferir_voz
@@ -631,33 +635,33 @@ def comando_benchmark_produzir(args, pasta):
     falhas = 0
     for b in briefings:
         tema = bm.BRIEFINGS[b]["tema"]
-        if (pasta / b / f"{bm.ESTUDIO}.mp4").is_file():
+        refazer = (pasta / b / f"{bm.ESTUDIO}.mp4").is_file()
+        if refazer:
             if not args.refazer:
                 print(f"== briefing {b}: já tem vídeo do Studio (use --refazer para fazer de novo)", file=sys.stderr)
                 continue
-            import shutil
-
-            # do zero: trabalho, vídeo e números antigos saem (as notas eram do vídeo anterior)
-            shutil.rmtree(pasta / b / "_studio", ignore_errors=True)
-            for velho in (pasta / b / f"{bm.ESTUDIO}.mp4", pasta / b / f"{bm.ESTUDIO}.json"):
-                velho.unlink(missing_ok=True)
         print(f"== briefing {b}: {tema}", file=sys.stderr)
         inicio = time.monotonic()
         roteador = carregar_roteador(args.config)  # um teto de US$ 1,50 por vídeo, não um para os três
         roteador.aviso = lambda texto: print(texto, file=sys.stderr, flush=True)
         trabalho = pasta / b / "_studio"
         try:
-            rel = produzir_video(roteador, carregar_loop(roteador, args.config), tema, trabalho,
-                                 duracao=bm.DURACAO_S, proporcao=bm.PROPORCAO, pesquisar=not args.sem_pesquisa,
-                                 cfg_montagem=carregar_config(args.config).get("montagem"),
-                                 aviso=lambda t: print(t, file=sys.stderr, flush=True),
-                                 biblioteca=carregar_biblioteca(args.config), conferir_voz=conferir_voz)
+            with pasta_travada(trabalho) as trava:
+                roteador.orcamento = OrcamentoDoVideo(roteador.orcamento.teto_usd, trabalho, trava)
+                if refazer:
+                    bm.comecar_de_novo(pasta, b)
+                rel = produzir_video(roteador, carregar_loop(roteador, args.config), tema, trabalho,
+                                     duracao=bm.DURACAO_S, proporcao=bm.PROPORCAO, pesquisar=not args.sem_pesquisa,
+                                     cfg_montagem=carregar_config(args.config).get("montagem"),
+                                     aviso=lambda t: print(t, file=sys.stderr, flush=True),
+                                     biblioteca=carregar_biblioteca(args.config), conferir_voz=conferir_voz,
+                                     refazer_roteiro=bm.falta_roteiro_novo(trabalho))
         except KeyboardInterrupt:
             bm.registrar_execucao(pasta, b, custo_usd=roteador.orcamento.gasto_usd, tempo_s=time.monotonic() - inicio)
             print(f"\n✗ interrompido. Rode de novo para continuar (o que ficou pronto está em {trabalho}).",
                   file=sys.stderr)
             return 130
-        except (ErroProducao, ErroMontagem, ErroProvedor, OSError) as e:
+        except (ErroProducao, ErroMontagem, ErroProvedor, OSError, ErroGasto) as e:
             # o que já foi gasto conta no custo do Studio, mesmo sem vídeo
             bm.registrar_execucao(pasta, b, custo_usd=roteador.orcamento.gasto_usd, tempo_s=time.monotonic() - inicio)
             print(f"✗ briefing {b} parou: {e}. Rode de novo para continuar.", file=sys.stderr)
@@ -665,6 +669,7 @@ def comando_benchmark_produzir(args, pasta):
             continue
         destino = bm.registrar_execucao(pasta, b, custo_usd=rel["custo_usd"], tempo_s=rel["tempo_s"],
                                         tentativas=bm.tentativas_do_relatorio(rel), relatorio=rel)
+        bm.terminou_de_refazer(trabalho)
         print(f"{'✓' if rel['aprovado'] else '⚠'} {destino} · US$ {rel['custo_usd']:.3f} · {rel['tempo_s']} s")
     return 1 if falhas else 0
 

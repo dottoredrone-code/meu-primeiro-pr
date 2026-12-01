@@ -100,7 +100,7 @@ class TestProduzirVideo(unittest.TestCase):
         self.juiz = Texto("juiz", [juiz] * 3, "anthropic")
         self.img, self.voz = Imagem(), Voz()
         provs = {"redator": self.redator, "juiz": self.juiz, "img": self.img, "voz": self.voz,
-                 "ken_burns": KenBurnsVideo("ken_burns", {"fps": 25})}
+                 "ken_burns": KenBurnsVideo("ken_burns", {"fps": 25, "custo_usd": 0})}
         cadeias = {"roteiro": ["redator"], "juiz": ["juiz"], "imagem": ["img"], "voz": ["voz"], "video": ["ken_burns"]}
         rt = Roteador(provs, cadeias, dormir=lambda s: None, orcamento=Orcamento(1.5))
         return rt, LoopCorrecao(rt, Avaliador(rt, carregar_config()["avaliacao"]))

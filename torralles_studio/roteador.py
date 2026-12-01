@@ -80,13 +80,14 @@ class Roteador:
     def tipo_da_tarefa(self, tarefa):
         return self.provedores[self.cadeias[self._tarefa_real(tarefa)][0]].tipo
 
-    def executar(self, tarefa, *, validar=None, excluir=(), usar_cache=True, **kwargs):
+    def executar(self, tarefa, *, validar=None, excluir=(), usar_cache=True, repeticoes=None, **kwargs):
         """Executa a tarefa no primeiro provedor que funcionar.
 
         validar: função opcional que recebe a resposta e devolve o valor final,
         ou lança ValueError para tratar a resposta como falha e tentar o próximo.
         excluir: provedores que não podem ser usados nesta chamada (ex.: o juiz não pode
         ser da mesma família de quem gerou a peça).
+        repeticoes: novas tentativas só desta chamada (padrão: as do roteador); 0 = um pedido só.
         usar_cache: False para pedir um resultado novo (ex.: refazer peça rejeitada, variações).
         """
         tarefa = self._tarefa_real(tarefa)
@@ -126,7 +127,7 @@ class Roteador:
                                                              f"restam US$ {self.orcamento.restante:.3f}"))
                 continue
             try:
-                bruto = self._chamar(nome, provedor, kw, custo)
+                bruto = self._chamar(nome, provedor, kw, custo, repeticoes)
                 valor = validar(bruto) if validar else bruto
             except (ErroProvedor, ValueError) as e:
                 tentativas.append(Tentativa(nome, "falhou", mascarar(str(e))))
@@ -181,8 +182,9 @@ class Roteador:
             detalhe = " ".join(tentativa.detalhe.split())
             self.aviso(f"  ✗ {tentativa.provedor}: {detalhe[:220]}")
 
-    def _chamar(self, nome, provedor, kwargs, custo=0.0):
-        for n in range(self.repeticoes + 1):
+    def _chamar(self, nome, provedor, kwargs, custo=0.0, repeticoes=None):
+        repeticoes = self.repeticoes if repeticoes is None else repeticoes
+        for n in range(repeticoes + 1):
             if n and not self.orcamento.cabe(custo):
                 raise ErroProvedor("teto de custo atingido antes de repetir")
             if n and self._sem_cota(nome, provedor, self._tarefa):
@@ -204,7 +206,7 @@ class Roteador:
                 if e.status in (401, 403):
                     self._descansar(nome, DESCANSO_CHAVE)
                     raise
-                if not e.temporario or n == self.repeticoes:
+                if not e.temporario or n == repeticoes:
                     raise
                 self._dormir(self.espera_base * 2**n)
 

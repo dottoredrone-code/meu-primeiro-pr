@@ -3,7 +3,7 @@
 Pasta (padrão dados/benchmark/, fora do Git):
     <briefing>/<ferramenta>.mp4    o vídeo de cada ferramenta (CapCut, InVideo… você gera e salva aqui)
     <briefing>/<ferramenta>.json   dados anotados à mão (comando `benchmark dados`) ou pelo Studio
-O Studio faz os vídeos dele com `benchmark produzir` (cada execução com o próprio teto de US$ 1,50; custo, tempo
+O Studio faz os vídeos dele com `benchmark produzir` (teto de US$ 1,50 por vídeo, somando as execuções; custo, tempo
 e tentativas se somam entre execuções, e cada retomada conta como intervenção).
 `benchmark avaliar` passa todos pela mesma régua: as checagens do vídeo final da spec 03 §3.6 (FFmpeg) e o mesmo
 juiz que assiste com som. Exceção consciente à D15: o juiz NÃO exclui a família de quem gerou (só o Gemini assiste
@@ -11,8 +11,10 @@ vídeo, e a régua tem de ser igual para todos); suas notas servem de conferênc
 Resultado em resultados.json e relatorio.md; com --doc, também em docs/sdd/04b-benchmark-pratico.md.
 """
 
+import hashlib
 import json
 import math
+import os
 import re
 import shutil
 from datetime import date
@@ -112,6 +114,48 @@ def registrar_dados(pasta, briefing, ferramenta, valores, observacoes=None):
     marcados = sorted(set(atual.get("anotado_a_mao") or []) | {c for c in novos if c in CAMPOS_MANUAIS})
     _gravar_json(arq, {**atual, **novos, "anotado_a_mao": marcados})
     return arq
+
+
+REFAZENDO = "refazendo.json"  # em _studio/: o --refazer começou; guarda o roteiro de partida
+
+
+def _hash_do_roteiro(trabalho):
+    try:
+        return hashlib.sha256((Path(trabalho) / "roteiro.json").read_bytes()).hexdigest()
+    except FileNotFoundError:
+        return ""
+
+
+def comecar_de_novo(pasta, briefing):
+    """--refazer: o vídeo e os números antigos vão para _studio/anterior/ (nada é apagado) e o roteiro será outro.
+
+    O gasto.json e o clipe já pago ficam (K19a). A marca diz de qual roteiro partiu: se cair no meio, a próxima
+    execução sabe se ainda falta o roteiro novo ou se é só continuar, sem pagar de novo.
+    """
+    trabalho = Path(pasta) / briefing / "_studio"
+    (trabalho / REFAZENDO).write_text(json.dumps({"roteiro": _hash_do_roteiro(trabalho)}), encoding="utf-8")
+    anterior = trabalho / "anterior"
+    anterior.mkdir(exist_ok=True)
+    n = 1
+    while any(anterior.glob(f"{n:02d}-*")):
+        n += 1
+    for ext in ("json", "mp4"):  # o mp4 por último: é ele que diz que há um vídeo a refazer
+        velho = Path(pasta) / briefing / f"{ESTUDIO}.{ext}"
+        if velho.exists():
+            os.replace(velho, anterior / f"{n:02d}-{velho.name}")
+
+
+def falta_roteiro_novo(trabalho):
+    """True se um --refazer começou e o roteiro ainda é o de antes."""
+    try:
+        partida = json.loads((Path(trabalho) / REFAZENDO).read_text(encoding="utf-8"))["roteiro"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return partida == _hash_do_roteiro(trabalho)
+
+
+def terminou_de_refazer(trabalho):
+    (Path(trabalho) / REFAZENDO).unlink(missing_ok=True)
 
 
 def registrar_execucao(pasta, briefing, *, custo_usd, tempo_s, tentativas=0, relatorio=None):

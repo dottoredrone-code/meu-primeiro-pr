@@ -66,6 +66,26 @@ class TestRoteador(unittest.TestCase):
         self.assertEqual(r.tentativas[0].status, "pulado")
         self.assertEqual(a.chamadas, 0)
 
+    def test_repeticoes_por_chamada(self):  # K19a: 0 = um pedido só, sem mudar o roteador
+        from torralles_studio.provedores.base import Provedor
+
+        class Instavel(Provedor):
+            tipo, chamadas = "texto", 0
+
+            def configurado(self):
+                return None
+
+            def executar(self, **kw):
+                self.chamadas += 1
+                raise ErroProvedor("HTTP 503", status=503, temporario=True)
+
+        p = Instavel("p", {})
+        rt = Roteador({"p": p}, {"t": ["p"]}, repeticoes=2, dormir=lambda s: None)
+        for repeticoes, total in ((0, 1), (None, 4), (1, 6)):
+            with self.assertRaises(TodosFalharam):
+                rt.executar("t", repeticoes=repeticoes)
+            self.assertEqual(p.chamadas, total)
+
     def test_erro_temporario_repete_antes_de_trocar(self):
         a = Falso("a", [ErroProvedor("503", status=503, temporario=True), "A"])
         r = roteador(a, Falso("b", ["B"])).executar("t")

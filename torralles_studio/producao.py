@@ -15,6 +15,7 @@ import unicodedata
 from pathlib import Path
 
 from . import funcoes
+from .gasto import OrcamentoDoVideo, custo_valido
 from .montagem import PADROES, ErroMontagem, duracao as duracao_midia, montar, trecho_falado, verificar_montagem
 from .rede import ErroProvedor
 from .roteador import TodosFalharam
@@ -118,7 +119,14 @@ def _gerar(destino, fazer):
         if not _pronto(parte):
             raise ErroProducao(f"{destino.name}: o provedor {getattr(r, 'provedor', '?')} devolveu um arquivo "
                                "vazio ou ilegível")
-        os.replace(parte, destino)
+        for tentativa in range(4):
+            try:
+                os.replace(parte, destino)
+                break
+            except PermissionError:  # no Windows, antivírus ou prévia segura o arquivo por um instante
+                if tentativa == 3:
+                    raise
+                time.sleep(0.5)
         return r
     finally:
         _apagar(parte)
@@ -154,36 +162,28 @@ def _conferir(conferir_voz, roteador, arquivo, texto):
         return None
     from .percepcao import ordem_transcricao, whisper_disponivel
 
-    local = ordem_transcricao()[0] == "whisper" and whisper_disponivel()  # Whisper no PC: grátis (K39)
-    cabe_gemini = roteador.orcamento.cabe(CUSTO_CONFERENCIA_USD)
-    if not local and not cabe_gemini:
-        return None
-    if local and not cabe_gemini:  # sem folga no teto: só o Whisper local, nunca o Gemini (D20)
-        import os
+    if ordem_transcricao()[0] != "whisper" or not whisper_disponivel():  # transcrição paga
+        if not roteador.orcamento.cabe(CUSTO_CONFERENCIA_USD):
+            return None
+        roteador.orcamento.registrar("conferencia_voz", CUSTO_CONFERENCIA_USD)  # antes da chamada (K19a)
+        return conferir_voz(arquivo, texto)
+    import inspect
 
-        antes = os.environ.pop("GEMINI_API_KEY", None)
-        try:
-            return conferir_voz(arquivo, texto)
-        finally:
-            if antes is not None:
-                os.environ["GEMINI_API_KEY"] = antes
     extra = {}
-    if local:
-        import inspect
-
-        try:
-            aceita = "transcrever" in inspect.signature(conferir_voz).parameters
-        except (TypeError, ValueError):
-            aceita = False
+    try:
+        aceita = "transcrever" in inspect.signature(conferir_voz).parameters
+    except (TypeError, ValueError):
+        aceita = False
+    antes = os.environ.pop("GEMINI_API_KEY", None)  # Whisper no PC é grátis (K39): se falhar, não cai no Gemini pago
+    try:
         palavras = palavras_da_voz(arquivo) if aceita else None
         if palavras:  # o mesmo Whisper serve à conferência e à legenda no tempo real (K41)
             texto_falado = " ".join(p for p, _, _ in palavras)
             extra["transcrever"] = lambda a, p: {"texto": texto_falado, "motor": "faster-whisper:fala"}
-    r = conferir_voz(arquivo, texto, **extra)
-    motor = str((r or {}).get("motor") or "")
-    if (r is not None and not motor.startswith("faster-whisper")) or (r is None and not local):
-        roteador.orcamento.registrar("conferencia_voz", CUSTO_CONFERENCIA_USD)  # só a transcrição paga conta
-    return r
+        return conferir_voz(arquivo, texto, **extra)
+    finally:
+        if antes is not None:
+            os.environ["GEMINI_API_KEY"] = antes
 
 
 def prompt_da_imagem(cena, proporcao):
@@ -347,6 +347,16 @@ def _imagem_com_juiz(roteador, loop, cena, img, i, pasta, perfil, proporcao, ger
     reserva = img.with_name(f"{img.stem}_antes{img.suffix}")
     os.replace(img, reserva)
     try:
+        return _refazer_imagem(roteador, avaliador, nova, img, reserva, anterior, perfil, proporcao, av, campos, avisar,
+                               gerador)
+    finally:  # por qualquer motivo (Ctrl+C, cancelamento, teto): sem imagem nova, a anterior volta e não é paga de novo
+        if reserva.exists() and not img.exists():
+            os.replace(reserva, img)
+
+
+def _refazer_imagem(roteador, avaliador, nova, img, reserva, anterior, perfil, proporcao, av, campos, avisar, gerador):
+    cena = nova
+    try:
         r2 = _gerar(img, lambda saida: funcoes.gerar_imagem(
             roteador, prompt_da_imagem(nova, proporcao), saida, perfil=perfil, proporcao=proporcao, cena=nova))
         av2 = julgar_imagem(avaliador, cena, img, anterior=anterior, gerador=r2.provedor)
@@ -360,6 +370,77 @@ def _imagem_com_juiz(roteador, loop, cena, img, i, pasta, perfil, proporcao, ger
     _apagar(reserva)
     return {"nota_imagem": av2.nota, "juiz_imagem": ",".join(av2.juizes), "provedor_refeito": r2.provedor,
             **({} if av2.aprovado else {"revisar": True})}
+
+
+def animadores(roteador):
+    """(cadeia, grátis, primeiro pago) da tarefa animar. Grátis só vale se declarar custo_usd = 0 (K19a)."""
+    cadeia = list(roteador.cadeias.get(roteador._tarefa_real("animar"), []))
+    gratis, pago = [], None
+    for nome in cadeia:
+        cfg = roteador.provedores[nome].cfg
+        if not custo_valido(cfg):
+            continue
+        custo = cfg.get("custo_usd", 0) + cfg.get("custo_usd_por_segundo", 0)
+        if custo == 0 and "custo_usd" in cfg:
+            gratis.append(nome)
+        elif custo > 0 and pago is None:
+            pago = nome
+    if not gratis:
+        raise ErroProducao("a cadeia 'animar' precisa de um provedor com custo_usd = 0 (ex.: ken_burns)")
+    return cadeia, gratis, pago
+
+
+def _clipe_de_ia(roteador, animar, img, video, i, dur, cena, proporcao, avisar):
+    """Cena 1: um pedido só ao primeiro provedor pago. None se não pode ou não deu certo (quem chama usa o zoom)."""
+    cadeia, _, pago = animar
+    orcamento = roteador.orcamento
+    if i != 1 or pago is None or not _pode_pedir_ia(roteador):
+        return None
+    try:
+        with orcamento.pedido_de_ia("1"):
+            return _gerar(video, lambda saida: funcoes.gerar_video(
+                roteador, img, cena.get("prompt_movimento", ""), saida, duracao=dur, proporcao=proporcao,
+                clima=cena.get("clima"), cena=cena, excluir=set(cadeia) - {pago}, repeticoes=0))
+    except (TodosFalharam, ErroProducao, ErroProvedor, OSError) as e:
+        motivo = " ".join(str(e).split())[:200]
+        avisar(f"  ⚠ a cena 1 ficou sem o clipe de {pago} ({mascarar(motivo)}); usando o zoom grátis")
+        return None
+
+
+def _pode_pedir_ia(roteador):
+    o = roteador.orcamento
+    return isinstance(o, OrcamentoDoVideo) and not o.so_gratis and "1" not in o.pedidos_ia
+
+
+def _tem_pedido_ia(pasta, orcamento):
+    """A cena 1 desta pasta pode ser um clipe pago? Sem o orçamento do vídeo, na dúvida (há registro), protege."""
+    if isinstance(orcamento, OrcamentoDoVideo):
+        return "1" in orcamento.pedidos_ia
+    return (pasta / "gasto.json").exists()
+
+
+def _guardar_clipe(pasta):
+    """Move cena_01.mp4 para antigos/ com nome numerado: um clipe que pode ter sido pago nunca é apagado."""
+    clipe, antigos = pasta / "cena_01.mp4", pasta / "antigos"
+    if not clipe.exists():
+        return
+    antigos.mkdir(exist_ok=True)
+    n = 1
+    while (antigos / f"cena_01_{n:02d}.mp4").exists():
+        n += 1
+    os.rename(clipe, antigos / f"cena_01_{n:02d}.mp4")
+
+
+def _limpar_para_roteiro_novo(pasta):
+    """Mídia do roteiro antigo sai antes de o novo ser gravado (o clipe da cena 1 vai para antigos/, K19a)."""
+    try:
+        _guardar_clipe(pasta)
+        for arq in pasta.iterdir():  # só os nomes do Studio
+            if arq.is_file() and _MIDIA_DA_CENA.fullmatch(arq.name):
+                arq.unlink()
+    except OSError as e:
+        raise ErroProducao(f"não deu para trocar o roteiro em {pasta} ({type(e).__name__}): feche o vídeo aberto e "
+                           "rode de novo") from None
 
 
 def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesquisar=False, trilha=None, bpm=None,
@@ -389,6 +470,11 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
 
     def etapa(nome, provedor=None, reaproveitado=False, **extra):
         etapas.append({"etapa": nome, "provedor": provedor, "reaproveitado": reaproveitado, **extra})
+
+    animar = animadores(roteador)  # sem animação grátis, recusa antes de gastar
+    orcamento = roteador.orcamento
+    if isinstance(orcamento, OrcamentoDoVideo) and orcamento.so_gratis:
+        avisar("⚠ pasta de antes do registro de gasto: só uso o que é grátis (para gastar, use outra pasta)")
 
     guardado = None if refazer_roteiro else _roteiro_guardado(pasta, tema, duracao, proporcao)
 
@@ -424,14 +510,12 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
         if not r.valor or not r.valor.get("cenas"):
             raise ErroProducao(f"não saiu roteiro: {r.motivo}")
         roteiro = r.valor
+        _limpar_para_roteiro_novo(pasta)
         (pasta / "roteiro.json").write_text(json.dumps(
             {"tema": tema, "duracao": duracao, "proporcao": proporcao, "aprovado": r.aprovado, "nota": r.nota,
              "tentativas": len(r.tentativas or []) or 1, "roteiro": roteiro}, ensure_ascii=False, indent=2), encoding="utf-8")
         etapa("roteiro", r.provedor, nota=r.nota, aprovado=r.aprovado, tentativas=len(r.tentativas or []) or 1,
               problemas=list(getattr(r.avaliacao, "problemas", None) or [])[:5])
-        for arq in pasta.iterdir():  # roteiro novo: mídia das cenas antigas não serve mais (só os nomes do Studio)
-            if arq.is_file() and _MIDIA_DA_CENA.fullmatch(arq.name):
-                _apagar(arq)
         _apagar(pasta / "fotos.json")
         _apagar(pasta / "creditos.txt")
         _apagar(pasta / "trilha.json")  # roteiro novo pode ter outro clima
@@ -454,7 +538,10 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
             else:
                 avisar(f"== cena {i}/{total}: imagem")
                 banco = None
-                if usar_banco:  # K40: movimento real de banco grátis antes da imagem de IA
+                # a cena 1 não procura banco enquanto puder pedir o clipe por IA (K19a)
+                cena_de_ia = (i == 1 and animar[2] is not None and _pode_pedir_ia(roteador)
+                              and roteador.provedores[animar[2]].configurado() is None)
+                if usar_banco and not cena_de_ia:  # K40: movimento real de banco grátis antes da imagem de IA
                     try:
                         banco = _video_de_banco(roteador, biblioteca, cena, img, proporcao, perfil, avisar)
                     except (ErroProvedor, ErroProducao, OSError) as e:
@@ -511,10 +598,18 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
                       **({"erro_palavras": conferencia["wer"]} if conferencia else {}))
             fala = trecho_falado(voz)  # medida uma vez: a montagem reaproveita (não mede a voz de novo)
             ini, fim, _ = fala
-            if _pronto(video) and not _mais_novo(img, video) and not _mais_novo(voz, video):
+            # com o pedido por IA já feito, o clipe da cena 1 não é refeito por voz ou imagem mais nova (K19a)
+            guardado_ia = i == 1 and _tem_pedido_ia(pasta, orcamento)
+            if _pronto(video) and (guardado_ia or (not _mais_novo(img, video) and not _mais_novo(voz, video))):
                 etapa(f"cena {i}: vídeo", reaproveitado=True)
             else:
                 avisar(f"== cena {i}/{total}: movimento")
+                if i == 1:  # ilegível agora (ou vindo do cache) pode ser um clipe pago: guarda antes de trocar
+                    try:
+                        _guardar_clipe(pasta)
+                    except OSError as e:
+                        raise ErroProducao(f"não deu para guardar o clipe da cena 1 ({type(e).__name__}): feche o "
+                                           "vídeo aberto e rode de novo") from None
                 dur = round((fim - ini) + folga + (1.5 if i == total else 0), 2)  # a última segura mais no fim
                 clipe = _clipe_guardado(fotos.get(str(i)), biblioteca) if usar_banco else None
                 feito = False
@@ -528,9 +623,11 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
                 elif usar_banco and (fotos.get(str(i)) or {}).get("video_banco"):
                     avisar(f"  ⚠ o vídeo de banco da cena {i} não está mais na biblioteca; usando o movimento da imagem")
                 if not feito:
-                    r = _gerar(video, lambda saida: funcoes.gerar_video(
-                        roteador, img, cena.get("prompt_movimento", ""), saida, duracao=dur, proporcao=proporcao,
-                        clima=cena.get("clima"), cena=cena))
+                    r = _clipe_de_ia(roteador, animar, img, video, i, dur, cena, proporcao, avisar)
+                    if r is None:
+                        r = _gerar(video, lambda saida: funcoes.gerar_video(
+                            roteador, img, cena.get("prompt_movimento", ""), saida, duracao=dur, proporcao=proporcao,
+                            clima=cena.get("clima"), cena=cena, excluir=set(animar[0]) - set(animar[1])))
                     etapa(f"cena {i}: vídeo", r.provedor)
         except TodosFalharam as e:
             raise ErroProducao(f"cena {i}: {e}") from None

@@ -16,7 +16,8 @@ modelo de IA por etapa, com fallback, controle de qualidade com loop e teto de c
 - **Modelos são dados, não código:** nomes e custos ficam em `config/fallbacks.toml`. O teste
   `tests/test_contratos.py` impede modelos aposentados. Revisão mensal: cartão KR1.
 - **Downloads** de arquivos devolvidos por provedores só via `rede.baixar()` (lista de domínios em `[seguranca]`).
-- **Teto de custo** (D20): US$ 1,50 por vídeo; provedores pagos que não couberem são pulados.
+- **Teto de custo** (D20): US$ 1,50 por vídeo, somando as execuções (`gasto.json` na pasta); só a cena 1 pede clipe pago, no
+  máximo uma vez por pasta (K19a, spec 20). Provedores pagos que não couberem são pulados. Nunca apague nem edite o `gasto.json`.
 - **Licenças:** nada AGPL ou "não comercial" no produto (D2). Cada mídia guarda fonte e licença (D18).
 - **Dependências:** o núcleo usa só a biblioteca padrão do Python + FFmpeg. Nova dependência só com motivo registrado.
 - Textos e mensagens ao usuário em **português do Brasil**, simples e diretos.
@@ -30,6 +31,7 @@ torralles_studio/
   roteiro.py      roteiro JSON com clima e sons por cena (esquema + régua); pesquisa.py fontes e citações
   percepcao.py    "assistir" um vídeo: quadros, cortes, som, transcrição
   seguranca.py    mascarar chaves, orçamento
+  gasto.py        registro de gasto por vídeo, trava da pasta e um só pedido de clipe pago (K19a, spec 20)
   cotas.py        cotas gratuitas que duram entre execuções e licença por modalidade (K34, D24)
   prompts_midia.py prompt de cada serviço (moldes em config/prompts_midia.toml) e checagem antes da cota (K35)
   navegador.py    pedidos para sites grátis no navegador do Claude e importação segura (K37)

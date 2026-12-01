@@ -51,8 +51,30 @@ class TestWhisperLocalPrimeiro(unittest.TestCase):
                 mock.patch.dict(os.environ, {"TRANSCRICAO_ORDEM": ""}):
             _conferir(lambda a, t: {"ok": True, "motor": "faster-whisper:fala"}, rt, "x.mp3", "oi")
             self.assertEqual(rt.orcamento.gasto_usd, 0)
-            _conferir(lambda a, t: {"ok": True, "motor": "gemini:fala:m"}, rt, "x.mp3", "oi")
-            self.assertGreater(rt.orcamento.gasto_usd, 0)
+
+    def test_com_whisper_o_gemini_pago_nunca_e_chamado(self):  # K19a: se o Whisper falhar, fica sem conferência
+        rt, vista = mock.Mock(orcamento=Orcamento(1.5)), {}
+
+        def conferir(arquivo, texto):
+            vista["chave"] = os.environ.get("GEMINI_API_KEY")
+
+        with mock.patch.object(percepcao, "whisper_disponivel", return_value=True), \
+                mock.patch.dict(os.environ, {"TRANSCRICAO_ORDEM": "", "GEMINI_API_KEY": "chave"}):
+            _conferir(conferir, rt, "x.mp3", "oi")
+            self.assertEqual(os.environ["GEMINI_API_KEY"], "chave")
+        self.assertIsNone(vista["chave"])
+        self.assertEqual(rt.orcamento.gasto_usd, 0)
+
+    def test_conferencia_paga_e_lancada_antes_da_chamada(self):  # K19a
+        rt, visto = mock.Mock(orcamento=Orcamento(1.5)), {}
+
+        def conferir(arquivo, texto):
+            visto["gasto"] = rt.orcamento.gasto_usd
+
+        with mock.patch.object(percepcao, "whisper_disponivel", return_value=False), \
+                mock.patch.dict(os.environ, {"TRANSCRICAO_ORDEM": ""}):
+            _conferir(conferir, rt, "x.mp3", "oi")
+        self.assertGreater(visto["gasto"], 0)
 
     def test_transcricao_local_da_fala_nao_corta_a_palavra_sons(self):
         r = pronuncia.conferir_voz("x.mp3", "Ouça os sons: pássaros cantando.",

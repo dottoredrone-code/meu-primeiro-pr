@@ -15,6 +15,7 @@
 ## ✅ Pronto
 | ID | Cartão | Spec |
 |---|---|---|
+| K19a | Um pedido pago por vídeo e teto somando as execuções (01/12): `gasto.json` lançado antes de cada chamada, trava da pasta, só a cena 1 anima com IA e as demais usam zoom; vale em `produzir`, no servidor e no `benchmark`. 649 testes, 29 quebras propositais acusadas, demonstração com provedores falsos (sem gasto). Verificado por agente e corrigido | 20 |
 | K63 | Testes nunca usam internet nem chaves reais (30/11): trava `TORRALLES_SEM_REDE=1` no produto e bloqueio em `tests/__init__.py`, exigido na primeira linha de todo teste. 591 testes, conferido por outro agente | [19](docs/sdd/19-testes-sem-rede.md) |
 | K61 | Custo certo do Kling (30/11): sem áudio (`gerar_audio = false`, US$ 0,084/s) e estimativa pela duração cobrada; o perfil não muda esses campos. 573 testes com a internet bloqueada, conferido por outro agente. Falta, no próximo clipe pago, ver no painel do fal a cobrança real | [18](docs/sdd/18-imagem-referencia.md) · D20 |
 | K51 | Ollama local na RX 580 (26/11): `ollama_local` troca o `qwen2.5:7b` (texto sem sentido na placa, via Vulkan) pelo `qwen3:latest` (100% na GPU); campo `pensar = false` no `openai_compat` envia `reasoning_effort: none`; bloco `<think>` do começo é retirado, raciocínio sem fechar e `finish_reason = length` viram erro (vai ao próximo); família `qwen`. Teste real: roteiro de 20 s em 36 s e post em 12 s, só pelo Ollama. Primeira carga do modelo ~2 min. Verificado por agente e corrigido | — |
@@ -92,7 +93,7 @@ K07–K10 prontos em 16/10/2026. Falta só o K06 (roda no PC, com a chave do Gem
 | ID | Cartão | Spec | Depende de | Critérios de aceite |
 |---|---|---|---|---|
 | K17 | 🔒 Imagens com consistência entre cenas (Nano Banana 2 / FLUX) | [03](docs/sdd/03-parametros-avaliacao.md) | K01 · K09 · **chaves** | Juízes aprovam consistência e anatomia |
-| K19 | Vídeo por cena no modo misto (Kling v3 nas cenas-chave, zoom nas demais) — zoom local já segue a proporção do perfil e o movimento da cena (17/10) | D20 | K01 · K04 · chave fal.ai ✅ (21/11: `FAL_KEY` no `.env`; Kling animou 5 s da cena do chá verde) | Custo dentro do teto; sem congelamento indevido |
+| K19b | Melhorias que restam do K19 (K19a pronto em 01/12: só a cena 1 pede clipe pago, spec 20) — zoom local já segue a proporção do perfil e o movimento da cena (17/10) | D20 | K01 · K04 · chave fal.ai ✅ (21/11: `FAL_KEY` no `.env`; Kling animou 5 s da cena do chá verde) | Custo dentro do teto; sem congelamento indevido |
 
 ### Camada 4 — Dados e memória (pode começar junto com a Camada 1)
 ✅ Concluída em 16/10/2026 (K24–K27).

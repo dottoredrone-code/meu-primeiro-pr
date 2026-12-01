@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import ff
 from .contrato import estimativa_custo, tema_do_pedido, validar_pedido
+from .gasto import ErroGasto, OrcamentoDoVideo, menor_teto, pasta_travada, travar
 from .seguranca import mascarar
 
 
@@ -185,38 +186,16 @@ def compor_imagem(imagem, texto, proporcao, saida, fonte="Arial"):
     return Path(saida)
 
 
-class OrcamentoDoPedido:
-    """Teto do pedido que vale também nas retomadas: o gasto já feito fica em gasto.json e é descontado."""
-
-    def __new__(cls, teto, arquivo):
-        import json
-
-        from .seguranca import Orcamento
-
-        class _Orcamento(Orcamento):
-            def registrar(self, provedor, valor):
-                super().registrar(provedor, valor)
-                if valor:  # grava em arquivo provisório e troca: queda no meio não zera o gasto anotado
-                    tmp = Path(str(arquivo) + ".tmp")
-                    tmp.write_text(json.dumps({"gasto_usd": round(self.anterior + self.gasto_usd, 6)}),
-                                   encoding="utf-8")
-                    os.replace(tmp, arquivo)
-
-        try:
-            anterior = float(json.loads(Path(arquivo).read_text(encoding="utf-8")).get("gasto_usd", 0))
-        except (OSError, ValueError, AttributeError):
-            anterior = 0.0
-        o = _Orcamento(max(0.0, teto - anterior))
-        o.anterior = anterior
-        return o
-
-
-def fabricar_peca(pedido, pasta, *, config=None, aviso=None, continuar=None):
+def fabricar_peca(pedido, pasta, *, config=None, aviso=None, continuar=None, trava=None):
     """Produz o entregável do pedido e devolve o resultado no formato da spec 08 (sem job_id/status).
 
     `continuar()` (opcional) é consultada a cada aviso de etapa; se devolver False, a produção para com
     PedidoCancelado (antes de chamar o próximo provedor, sem gastar mais).
+    `trava`: a trava da pasta, de quem já travou (o servidor); sem ela, trava e solta aqui.
     """
+    if trava is None:
+        with pasta_travada(pasta) as trava:
+            return fabricar_peca(pedido, pasta, config=config, aviso=aviso, continuar=continuar, trava=trava)
     from .config import carregar_biblioteca, carregar_config, carregar_loop, carregar_perfis, carregar_roteador
 
     avisar = _aviso_que_cancela(aviso, continuar)
@@ -226,7 +205,9 @@ def fabricar_peca(pedido, pasta, *, config=None, aviso=None, continuar=None):
     perfil = carregar_perfis(config).obter(pedido["perfil"]) if pedido.get("perfil") else None
     if perfil:
         roteador = perfil.roteador(roteador)
-    roteador.orcamento = OrcamentoDoPedido(pedido["orcamento"]["custo_maximo_usd"], pasta / "gasto.json")
+    # vale o menor teto: config, perfil e pedido (K19a)
+    roteador.orcamento = OrcamentoDoVideo(
+        menor_teto(roteador.orcamento.teto_usd, pedido["orcamento"]["custo_maximo_usd"]), pasta, trava)
     roteador.aviso = avisar
     biblioteca = carregar_biblioteca(config)
     tema = tema_do_pedido(pedido)
@@ -392,10 +373,7 @@ class ServicoPecas:
         def bater():  # batimento: outros processos sabem que este pedido não está órfão
             while not vivo.wait(self.INTERVALO_BATIMENTO):
                 if trava is not None:
-                    try:
-                        os.utime(trava)  # a trava da pasta segue "fresca" enquanto este processo trabalha nela
-                    except OSError:
-                        pass
+                    trava.tocar()  # segue "fresca" enquanto este processo trabalha nela, se ainda for dele
                 if perdido.is_set():
                     continue
                 try:
@@ -413,7 +391,7 @@ class ServicoPecas:
         threading.Thread(target=bater, daemon=True).start()
         try:
             limite = time.monotonic() + self.ESPERA_TRAVA
-            while (trava := travar_pasta(pasta, self.dono)) is None:
+            while (trava := travar(pasta)) is None:
                 if perdido.is_set() or self._parar.is_set() or time.monotonic() > limite:
                     break
                 time.sleep(min(2.0, self.INTERVALO_BATIMENTO))
@@ -427,7 +405,8 @@ class ServicoPecas:
             with self._banco() as banco:  # cancelado enquanto esperava a pasta? então nem começa
                 if not banco.batimento(p["id"], self.dono):
                     raise PedidoCancelado("o pedido foi cancelado ou passou para outro processo")
-            extras = {"continuar": continuar} if self._aceita("continuar") else {}
+            extras = {nome: valor for nome, valor in (("continuar", continuar), ("trava", trava))
+                      if self._aceita(nome)}
             resultado = self.fabricar(p["pedido"], pasta, config=self.config, **extras)
             if perdido.is_set():
                 raise PedidoCancelado("o pedido foi cancelado ou passou para outro processo")
@@ -437,7 +416,7 @@ class ServicoPecas:
         except PedidoCancelado:
             print(f"⚠ produção do pedido {p['id']} interrompida aqui; nada foi gravado por este processo",
                   file=sys.stderr)
-        except Exception as e:  # o pedido falha sozinho; a fila continua
+        except (Exception, ErroGasto) as e:  # o pedido falha sozinho; a fila continua
             detalhe = mascarar(f"{type(e).__name__}: {e}")
             with self._banco() as banco:
                 banco.atualizar_pedido(p["id"], "falhou", erro=detalhe[:500], dono=self.dono)
@@ -445,7 +424,7 @@ class ServicoPecas:
         finally:
             vivo.set()
             if trava is not None:
-                soltar_pasta(trava, self.dono)
+                trava.soltar()
         return p["id"]
 
     def _laco(self):
