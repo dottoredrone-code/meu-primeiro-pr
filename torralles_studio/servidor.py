@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from . import __version__
 from .seguranca import mascarar
 from .servico import FilaCheia, PedidoInvalido, TransicaoInvalida
 
@@ -402,7 +403,7 @@ def responder_mcp(servico, mensagem):
         pedida = (params or {}).get("protocolVersion")
         versao = pedida if pedida in VERSOES_MCP else VERSOES_MCP[0]
         return ok({"protocolVersion": versao, "capabilities": {"tools": {}},
-                   "serverInfo": {"name": "torralles-studio", "version": "1.0"}})
+                   "serverInfo": {"name": "torralles-studio", "version": __version__}})
     if metodo == "ping":
         return ok({})
     if metodo == "tools/list":

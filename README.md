@@ -1,30 +1,25 @@
-# meu-primeiro-pr
+# Torralles Studio
 
-Repositório de exemplo para praticar o fluxo de Pull Request com Claude Code.
+**Versão 1.0.0** — notas em [`docs/versao-1.0.md`](docs/versao-1.0.md).
 
-## O que é isso?
+Transforma uma ideia ou um briefing em **vídeo pronto para publicar** (9:16 ou 16:9), com capa e texto para
+o post. Escolhe o melhor modelo de IA em cada etapa, troca de modelo quando um falha, confere a qualidade
+com juízes e respeita um teto de custo de **US$ 1,50 por vídeo**.
 
-Um projeto simples de calculadora em Python para demonstrar como:
-- Criar um repositório no GitHub
-- Abrir branches de feature
-- Enviar Pull Requests
+## Primeiro vídeo em 5 passos
 
-## Como usar
+1. Instale o **Python 3.11+** e o **FFmpeg** (o núcleo não precisa de outras bibliotecas).
+2. Copie `.env.example` para `.env` e preencha só as chaves que tiver
+   ([como obter cada chave](docs/configurar-chaves.md)). Nunca coloque chaves no Git.
+3. Veja o que está pronto: `python -m torralles_studio status`
+4. Produza: `python -m torralles_studio produzir "benefícios do chá verde" -d 30 --pesquisa`
+   (o vídeo, a `capa.jpg` e o `post.txt` ficam em `saidas/<tema>/`; rodar de novo retoma sem pagar outra vez).
+5. Revise no painel: `python -m torralles_studio servidor` e abra http://127.0.0.1:8765/
+   (aprovar ou pedir alteração). Para acabamento no CapCut, use `--capcut` ou `exportar-capcut`.
 
-```bash
-python calculadora.py
-```
+Versão instalada: `python -m torralles_studio --versao`.
 
-## Funcionalidades
-
-- Soma
-- Subtração
-- Multiplicação
-- Divisão
-
----
-
-# Torralles Studio (fallback entre modelos)
+## Fallback entre modelos
 
 Gera ideias, roteiros, pesquisas, imagens, vozes e vídeos. Cada função tem uma
 **cadeia de fallback**: se o modelo preferido não tiver chave, atingir o limite
@@ -36,7 +31,7 @@ ou der erro, o próximo da lista assume automaticamente.
 | roteiro | DeepSeek → Claude → Gemini → GPT → OpenRouter (grátis) → Ollama (local) |
 | pesquisa | Busca (Tavily → Brave) + síntese DeepSeek Reasoner → DeepSeek → Gemini → Claude → … |
 | imagem | Nano Banana (Gemini) → FLUX (fal.ai) → GPT Image → Cloudflare FLUX (grátis, comercial) → Pollinations (fora: marca d'água) |
-| voz | ElevenLabs → OpenAI TTS → Gemini TTS → Edge TTS (grátis) |
+| voz | ElevenLabs → OpenAI TTS → Gemini TTS → Edge TTS (grátis) → Kokoro (local, opcional) |
 | animar (imagem → vídeo) | Kling (fal.ai) → Wan (fal.ai) → Ken Burns com FFmpeg (grátis, local) |
 | juízes | texto: Claude → Gemini → GPT → …; imagem: modelos com visão; vídeo final: Gemini (assiste com som) |
 
@@ -58,7 +53,7 @@ para mudar a ordem ou trocar um modelo, edite esse arquivo, sem tocar no código
 
 ## Uso
 
-Requer Python 3.11+ e nenhuma biblioteca extra (FFmpeg opcional, para o vídeo local;
+Requer Python 3.11+ e nenhuma biblioteca extra (o FFmpeg é necessário para montar vídeos;
 `pip install edge-tts` opcional, para voz grátis).
 
 ```bash

@@ -15,6 +15,8 @@
 ## ✅ Pronto
 | ID | Cartão | Spec |
 |---|---|---|
+| K64 | Versão 1.0 (05/12): `__version__ = "1.0.0"`, `--versao` e versão no `status`, README com o primeiro vídeo em 5 passos, notas em `docs/versao-1.0.md` e marca `v1.0.0` no Git; verificado por agente | — |
+| K33 | CapCut operado pelo Claude no navegador do Claude: skill `capcut-navegador` (montagem + acabamento no CapCut web, login e aprovação do Diego, só mídia do Studio) e `linha_do_tempo.json`; teste real em 03/12/2026 (chá verde: imagens FLUX, convite final, 30,5 s, −13,5 LUFS, aprovado pelo Diego). Arrastar bordas, Substituir, escolher arquivos e downloads em nova aba ficam com o Diego | [13](docs/sdd/13-capcut-navegador.md) · D23 |
 | K19a | Um pedido pago por vídeo e teto somando as execuções (01/12): `gasto.json` lançado antes de cada chamada, trava da pasta, só a cena 1 anima com IA e as demais usam zoom; vale em `produzir`, no servidor e no `benchmark`. 649 testes, 29 quebras propositais acusadas, demonstração com provedores falsos (sem gasto). Verificado por agente e corrigido | 20 |
 | K63 | Testes nunca usam internet nem chaves reais (30/11): trava `TORRALLES_SEM_REDE=1` no produto e bloqueio em `tests/__init__.py`, exigido na primeira linha de todo teste. 591 testes, conferido por outro agente | [19](docs/sdd/19-testes-sem-rede.md) |
 | K61 | Custo certo do Kling (30/11): sem áudio (`gerar_audio = false`, US$ 0,084/s) e estimativa pela duração cobrada; o perfil não muda esses campos. 573 testes com a internet bloqueada, conferido por outro agente. Falta, no próximo clipe pago, ver no painel do fal a cobrança real | [18](docs/sdd/18-imagem-referencia.md) · D20 |
@@ -71,7 +73,6 @@
 ## 🛠️ Em andamento
 | ID | Cartão | Spec |
 |---|---|---|
-| K33 | CapCut operado pelo Claude no navegador do Claude: skill `capcut-navegador` (montagem + acabamento no CapCut web, login e aprovação do Diego, só mídia do Studio) e `linha_do_tempo.json` com clima, narração, texto na tela, título, CTA e créditos; verificado por agente e corrigido — teste real no PC pendente | [13](docs/sdd/13-capcut-navegador.md) · D23 |
 | K32 | Primeiro vídeo real ponta a ponta: comando `produzir` (pesquisa → roteiro com juiz → imagem, voz e cena → montagem, com retomada; foto gratuita com licença quando a IA de imagem falha). Rodou no PC em 21/10: "não ficou tão ruim, faltam animações e efeitos". Feito depois: legenda palavra por palavra, título animado, transição pelo clima, movimento com aceleração suave e efeitos por clima. Falta: trilha e efeitos sonoros (K21) e sua aprovação | D19 |
 
 ## 📋 Especificado (pronto para começar)

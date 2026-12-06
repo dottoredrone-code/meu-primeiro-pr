@@ -5,12 +5,13 @@ import json
 import sys
 from pathlib import Path
 
-from . import funcoes
+from . import __version__, funcoes
 from .config import carregar_roteador
 from .roteador import TodosFalharam
 
 
 def mostrar_status(roteador):
+    print(f"Torralles Studio {__version__}")
     for tarefa, itens in roteador.status().items():
         print(f"\n{tarefa}:")
         for i, (nome, motivo) in enumerate(itens, 1):
@@ -808,6 +809,8 @@ def main(argv=None):
             pass  # fluxo trocado (testes, StringIO)
     p = argparse.ArgumentParser(prog="torralles_studio", description="Gera conteúdo com fallback entre modelos de IA.")
     p.add_argument("--config", help="caminho de um fallbacks.toml alternativo")
+    p.add_argument("--versao", action="version", version=f"Torralles Studio {__version__}",
+                   help="mostra a versão e sai")
     sub = p.add_subparsers(dest="comando", required=True)
 
     sub.add_parser("status", help="mostra as cadeias e quais provedores estão prontos")
