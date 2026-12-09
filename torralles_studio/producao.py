@@ -343,6 +343,8 @@ def _imagem_com_juiz(roteador, loop, cena, img, i, pasta, perfil, proporcao, ger
         return campos
     avisar(f"  ⚠ imagem da cena {i} reprovada pelo juiz ({av.nota}); refazendo uma vez com a correção")
     feedback = "; ".join((av.correcoes or [])[:2] + (av.problemas or [])[:2])[:300]
+    if feedback and cena.get("correcao"):  # a correção pedida pelo Diego no painel (K44) continua junto
+        feedback = f"{cena['correcao']}; {feedback}"
     nova = {**cena, "correcao": feedback} if feedback else dict(cena)
     reserva = img.with_name(f"{img.stem}_antes{img.suffix}")
     os.replace(img, reserva)
@@ -431,6 +433,25 @@ def _guardar_clipe(pasta):
     os.rename(clipe, antigos / f"cena_01_{n:02d}.mp4")
 
 
+def _gravar_opcoes(pasta, opcoes):
+    """opcoes.json: com que opções o vídeo foi feito (K44: refazer usa as mesmas e não liga o que estava desligado)."""
+    try:
+        (pasta / "opcoes.json").write_text(json.dumps(opcoes, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _anotar_voz(pasta, i, provedor):
+    """vozes.json: qual voz gravou cada cena (K44: pedir outra voz no painel evita a mesma)."""
+    vozes = _ler_json(pasta / "vozes.json")
+    vozes = vozes if isinstance(vozes, dict) else {}
+    vozes[str(i)] = provedor
+    try:
+        (pasta / "vozes.json").write_text(json.dumps(vozes, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError:
+        pass  # só ajuda a escolher outra voz depois: nunca para a produção
+
+
 def _limpar_para_roteiro_novo(pasta):
     """Mídia do roteiro antigo sai antes de o novo ser gravado (o clipe da cena 1 vai para antigos/, K19a)."""
     try:
@@ -446,7 +467,7 @@ def _limpar_para_roteiro_novo(pasta):
 def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesquisar=False, trilha=None, bpm=None,
                    cfg_montagem=None, aviso=None, refazer_roteiro=False, biblioteca=None, trilha_auto=True,
                    capcut=False, fatos=None, proporcao=None, conferir_voz=None, perfis_referencia=None,
-                   efeitos_auto=True, publicacao=True, juiz_imagem=True, video_banco=True):
+                   efeitos_auto=True, publicacao=True, juiz_imagem=True, video_banco=True, ajustes=None):
     """Produz o vídeo e devolve o relatório (também salvo em pasta/relatorio.json).
 
     perfis_referencia: arquivo das faixas por categoria (K13; padrão config/perfis_referencia.toml). Vídeo fora
@@ -455,6 +476,9 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
     biblioteca: com ela, cena cuja imagem nenhuma IA conseguiu gerar usa uma foto gratuita com licença, e
     (com trilha_auto e sem `trilha`) a música de fundo é escolhida pelo clima do roteiro (K21); com efeitos_auto,
     cada corte ganha um som curto do acervo local, pelo clima da cena que entra.
+
+    ajustes (K44, refazer pelo painel; ver refazer.py): {"cenas": {n, …} sem vídeo de banco, "vozes": {n: [provedor
+    a evitar]} pedindo voz nova sem cache, "trilha_evitar": [hash], "post_pedido": "texto"}. Valem só nesta rodada.
     """
     for programa in ("ffmpeg", "ffprobe"):
         if not shutil.which(programa):
@@ -463,6 +487,10 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
     avisar = aviso or (lambda texto: None)
     pasta = Path(pasta)
     pasta.mkdir(parents=True, exist_ok=True)
+    aj = ajustes or {}
+    cenas_refeitas = {int(n) for n in aj.get("cenas") or ()}
+    vozes_novas = {int(n): {x for x in v or () if x} for n, v in (aj.get("vozes") or {}).items()}
+    sem_clipe_pago = bool(aj.get("sem_clipe_pago"))  # K44: refazer nunca pede o clipe pago (custo fora da estimativa)
     proporcao = proporcao or (perfil.formato.get("proporcao") if perfil else None) or "9:16"
     c = {**PADROES, **(cfg_montagem or {})}
     gasto_inicial, inicio = roteador.orcamento.gasto_usd, time.monotonic()
@@ -472,6 +500,9 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
         etapas.append({"etapa": nome, "provedor": provedor, "reaproveitado": reaproveitado, **extra})
 
     animar = animadores(roteador)  # sem animação grátis, recusa antes de gastar
+    _gravar_opcoes(pasta, {"trilha": str(trilha) if trilha else None, "bpm": bpm, "trilha_auto": trilha_auto,
+                           "efeitos_auto": efeitos_auto, "publicacao": publicacao, "juiz_imagem": juiz_imagem,
+                           "video_banco": video_banco, "conferir_voz": conferir_voz is not None, "capcut": capcut})
     orcamento = roteador.orcamento
     if isinstance(orcamento, OrcamentoDoVideo) and orcamento.so_gratis:
         avisar("⚠ pasta de antes do registro de gasto: só uso o que é grátis (para gastar, use outra pasta)")
@@ -519,6 +550,8 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
         _apagar(pasta / "fotos.json")
         _apagar(pasta / "creditos.txt")
         _apagar(pasta / "trilha.json")  # roteiro novo pode ter outro clima
+        _apagar(pasta / "vozes.json")
+        _apagar(pasta / "capa.json")  # título da capa era do roteiro antigo
 
     # 3. Cada cena: imagem → voz → cena animada com a duração da fala
     cenas, total = [], len(roteiro["cenas"])
@@ -539,9 +572,9 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
                 avisar(f"== cena {i}/{total}: imagem")
                 banco = None
                 # a cena 1 não procura banco enquanto puder pedir o clipe por IA (K19a)
-                cena_de_ia = (i == 1 and animar[2] is not None and _pode_pedir_ia(roteador)
+                cena_de_ia = (i == 1 and not sem_clipe_pago and animar[2] is not None and _pode_pedir_ia(roteador)
                               and roteador.provedores[animar[2]].configurado() is None)
-                if usar_banco and not cena_de_ia:  # K40: movimento real de banco grátis antes da imagem de IA
+                if usar_banco and not cena_de_ia and i not in cenas_refeitas:  # K40: movimento real de banco grátis antes da imagem de IA
                     try:
                         banco = _video_de_banco(roteador, biblioteca, cena, img, proporcao, perfil, avisar)
                     except (ErroProvedor, ErroProducao, OSError) as e:
@@ -556,7 +589,7 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
                             raise ErroProducao("IA de imagem já falhou nesta rodada")
                         r = _gerar(img, lambda saida: funcoes.gerar_imagem(
                             roteador, prompt_da_imagem(cena, proporcao), saida, perfil=perfil, proporcao=proporcao,
-                            cena=cena))
+                            cena=cena, usar_cache=i not in cenas_refeitas))
                         fotos.pop(str(i), None)
                         nota = None
                         if juiz_imagem:
@@ -575,7 +608,11 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
                 etapa(f"cena {i}: voz", reaproveitado=True)
             else:
                 avisar(f"== cena {i}/{total}: narração")
-                r = _gerar(voz, lambda saida: funcoes.gerar_voz(roteador, cena["narracao"], saida))
+                if i in vozes_novas:  # K44: voz nova pedida no painel (outra voz, sem reaproveitar do cache)
+                    r = _gerar(voz, lambda saida: roteador.executar(
+                        "voz", texto=cena["narracao"], saida=Path(saida), excluir=vozes_novas[i], usar_cache=False))
+                else:
+                    r = _gerar(voz, lambda saida: funcoes.gerar_voz(roteador, cena["narracao"], saida))
                 conferencia = _conferir(conferir_voz, roteador, voz, cena["narracao"])
                 if conferencia and not conferencia["ok"]:  # fala diferente do roteiro: tenta a próxima voz (K18)
                     avisar(f"  ⚠ a narração de {r.provedor} errou {conferencia['erros']} palavra(s) "
@@ -583,7 +620,7 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
                     outra = voz.with_name(f"{voz.stem}_b{voz.suffix}")
                     try:  # cache liberado: se a outra voz já foi paga antes, vem de graça
                         r2 = _gerar(outra, lambda saida: roteador.executar(
-                            "voz", texto=cena["narracao"], saida=Path(saida), excluir={r.provedor}))
+                            "voz", texto=cena["narracao"], saida=Path(saida), excluir={r.provedor} | vozes_novas.get(i, set())))
                         c2 = _conferir(conferir_voz, roteador, outra, cena["narracao"])
                         if c2 is None or c2["wer"] < conferencia["wer"]:  # fica com a que errou menos
                             os.replace(outra, voz)
@@ -596,6 +633,7 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
                         _apagar(outra)
                 etapa(f"cena {i}: voz", r.provedor,
                       **({"erro_palavras": conferencia["wer"]} if conferencia else {}))
+                _anotar_voz(pasta, i, r.provedor)
             fala = trecho_falado(voz)  # medida uma vez: a montagem reaproveita (não mede a voz de novo)
             ini, fim, _ = fala
             # com o pedido por IA já feito, o clipe da cena 1 não é refeito por voz ou imagem mais nova (K19a)
@@ -623,7 +661,8 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
                 elif usar_banco and (fotos.get(str(i)) or {}).get("video_banco"):
                     avisar(f"  ⚠ o vídeo de banco da cena {i} não está mais na biblioteca; usando o movimento da imagem")
                 if not feito:
-                    r = _clipe_de_ia(roteador, animar, img, video, i, dur, cena, proporcao, avisar)
+                    r = None if sem_clipe_pago else _clipe_de_ia(roteador, animar, img, video, i, dur, cena,
+                                                                  proporcao, avisar)
                     if r is None:
                         r = _gerar(video, lambda saida: funcoes.gerar_video(
                             roteador, img, cena.get("prompt_movimento", ""), saida, duracao=dur, proporcao=proporcao,
@@ -647,7 +686,8 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
 
             avisar("== trilha")
             try:
-                t = escolher_trilha(roteador, biblioteca, roteiro, duracao, perfil=perfil, aviso=avisar)
+                t = escolher_trilha(roteador, biblioteca, roteiro, duracao, perfil=perfil, aviso=avisar,
+                                    evitar=aj.get("trilha_evitar"))
                 ativo = {k: t["ativo"].get(k) for k in ("hash", "caminho", "licenca", "fonte", "autor", "link",
                                                         "titulo")}
                 musica = {"tema": tema, "arquivo": t["arquivo"], "bpm": t["bpm"], "clima": t["clima"],
@@ -738,19 +778,27 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
 
         avisar("== capa e texto para postar")
         largura, altura = TAMANHOS.get(proporcao) or (1080, 1920)
+        capa_cfg = _ler_json(pasta / "capa.json")  # K44: título e cena escolhidos no painel
+        capa_cfg = capa_cfg if isinstance(capa_cfg, dict) else {}
+        n_capa = capa_cfg.get("cena") if isinstance(capa_cfg.get("cena"), int) and 1 <= capa_cfg["cena"] <= total else 1
+        titulo_capa = capa_cfg.get("titulo")
+        titulo_capa = titulo_capa.strip() if isinstance(titulo_capa, str) and titulo_capa.strip() else None
         try:
-            relatorio["capa"] = str(gerar_capa(pasta / "cena_01.png", roteiro.get("titulo") or tema,
+            relatorio["capa"] = str(gerar_capa(pasta / f"cena_{n_capa:02d}.png",
+                                               titulo_capa or roteiro.get("titulo") or tema,
                                                pasta / "capa.jpg", largura=largura, altura=altura))
         except (ErroProvedor, OSError) as e:
             relatorio["capa_erro"] = str(e)
             avisar(f"  ⚠ não deu para gerar a capa ({e})")
         guardado = _ler_json(pasta / "post.json")
         roteiro_arq = pasta / "roteiro.json"
-        if (isinstance(guardado, dict) and guardado.get("titulo") and (pasta / "post.txt").is_file()
+        if (not aj.get("post_pedido") and isinstance(guardado, dict) and guardado.get("titulo")
+                and (pasta / "post.txt").is_file()
                 and not _mais_novo(roteiro_arq, pasta / "post.json")):  # roteiro igual: reaproveita sem pagar
             post = {**guardado, "creditos": relatorio.get("creditos") or ""}
         else:
-            post = gerar_texto(roteador, roteiro, tema, creditos=relatorio.get("creditos"), perfil=perfil)
+            post = gerar_texto(roteador, roteiro, tema, creditos=relatorio.get("creditos"), perfil=perfil,
+                               pedido=aj.get("post_pedido"))
         try:
             relatorio["post"] = str(escrever_post(post, pasta))
         except OSError as e:

@@ -10,6 +10,7 @@ A escolhida entra na biblioteca (licença e crédito guardados) e vai para a mon
 """
 
 import array
+import hashlib
 import math
 import tempfile
 from collections import Counter
@@ -129,12 +130,16 @@ def pontuar(candidato, medidas, clima, duracao_video):
 
 
 def escolher_trilha(roteador, biblioteca, roteiro, duracao_video, *, perfil=None, baixar_arquivo=baixar,
-                    max_candidatas=3, aviso=None):
-    """Devolve {"arquivo", "bpm", "clima", "nota", "ativo", "detalhe"}. Lança SemTrilha se não achar."""
+                    max_candidatas=3, aviso=None, evitar=None):
+    """Devolve {"arquivo", "bpm", "clima", "nota", "ativo", "detalhe"}. Lança SemTrilha se não achar.
+
+    evitar: hashes de trilhas que não servem (K44: o Diego pediu outra no painel)."""
     avisar = aviso or (lambda texto: None)
+    evitar = set(evitar or ())
     clima = clima_dominante(roteiro)
     pid = getattr(perfil, "id", None)
-    guardadas = biblioteca.buscar(["trilha", clima], tipo="audio", perfil=pid, limite=1)
+    guardadas = [a for a in biblioteca.buscar(["trilha", clima], tipo="audio", perfil=pid, limite=len(evitar) + 1)
+                 if a.get("hash") not in evitar][:1]
     if guardadas:  # acervo local: grátis, offline e já conferida (se o arquivo sumiu ou estragou, busca outra)
         ativo = guardadas[0]
         arq = biblioteca.caminho(ativo)
@@ -186,6 +191,9 @@ def escolher_trilha(roteador, biblioteca, roteiro, duracao_video, *, perfil=None
             extensao = _extensao(c["url"], "audio")
             if extensao is None:
                 motivos.append(f"{c.get('titulo')}: formato que não é áudio")
+                continue
+            if evitar and hashlib.sha256(dados).hexdigest() in evitar:
+                motivos.append(f"{c.get('titulo')}: é a trilha que já foi recusada")
                 continue
             arq = Path(pasta) / f"trilha_{i}{extensao}"
             arq.write_bytes(dados)

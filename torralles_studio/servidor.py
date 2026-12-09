@@ -49,6 +49,7 @@ SEGURANCA_PAINEL = {
 COOKIE = "torralles_token"
 _ROTA_PROJETO = re.compile(r"^/painel/api/projetos/([a-z0-9][a-z0-9_-]{0,79})$")
 _ROTA_REVISAO = re.compile(r"^/painel/api/projetos/([a-z0-9][a-z0-9_-]{0,79})/revisao$")
+_ROTA_REFAZER = re.compile(r"^/painel/api/projetos/([a-z0-9][a-z0-9_-]{0,79})/refazer$")
 _ROTA_ARQUIVO = re.compile(r"^/painel/arquivo/([a-z0-9][a-z0-9_-]{0,79})/([A-Za-z0-9_.-]{1,40})$")
 _ROTA_MIDIA = re.compile(r"^/painel/midia/([0-9a-f]{64})$")
 _RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
@@ -286,6 +287,9 @@ def _manipulador(servico, token, so_local, painel=None):
                 m = _ROTA_REVISAO.fullmatch(rota)
                 if m:
                     return self._responder(200, painel.revisar(m.group(1), dados))
+                m = _ROTA_REFAZER.fullmatch(rota)
+                if m:
+                    return self._responder(202, painel.refazer(m.group(1), dados))
                 return self._responder(404, {"erro": "rota não encontrada"})
             except ErroPainel as e:
                 return self._responder(e.codigo, {"erro": str(e)})

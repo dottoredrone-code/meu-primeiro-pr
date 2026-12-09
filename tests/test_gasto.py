@@ -344,6 +344,19 @@ class TestProduzir(ComPasta):
         self.assertEqual(hash_de(self.pasta / "cena_01.mp4"), antes)
         self.assertTrue(Path(rel["video"]).is_file())
 
+    def test_refazer_cena_1_ou_voz_1_nunca_pede_o_clipe_pago(self):  # K44 (verificador): custo fora da estimativa
+        from torralles_studio.refazer import preparar
+
+        rt, loop = self.montar()
+        self.produzir(rt, loop, teto=0.4)  # sem dinheiro para o clipe: nenhum pedido registrado
+        for pedido in ([("cena_01", "mais luz")], [("voz_01", '"Chá verde tem catequinas."')]):
+            with self.subTest(pedido=pedido[0][0]):
+                ajustes, _ = preparar(self.pasta, pedido)
+                rt, loop = self.montar()
+                rel = self.produzir(rt, loop, ajustes=ajustes)  # agora há dinheiro, mas refazer não pede clipe
+                self.assertEqual((self.pago.chamadas, self.segundo.chamadas), (0, 0))
+                self.assertEqual(self.animador(rel, 1), "ken_burns")
+
     def test_zoom_sem_pedido_continua_sendo_refeito(self):
         rt, loop = self.montar()
         self.produzir(rt, loop, teto=0.4)

@@ -154,3 +154,4 @@ audio { width: 100%; margin-top: .4rem; }
   .topo-projeto, .duas { grid-template-columns: 1fr; }
   .grade { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
+.refazer { display: grid; gap: .5rem; margin-top: .8rem; }

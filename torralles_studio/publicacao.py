@@ -116,8 +116,10 @@ def _validar_texto(bruto):
             "hashtags": list(dict.fromkeys(tags))[:MAX_HASHTAGS]}
 
 
-def gerar_texto(roteador, roteiro, tema, *, creditos=None, perfil=None):
-    """Título, descrição e hashtags em pt-BR. Só usa o que está no roteiro (nada inventado); sem IA, vale a regra."""
+def gerar_texto(roteador, roteiro, tema, *, creditos=None, perfil=None, pedido=None):
+    """Título, descrição e hashtags em pt-BR. Só usa o que está no roteiro (nada inventado); sem IA, vale a regra.
+
+    pedido: alteração pedida pelo Diego no painel (K44), seguida sem quebrar as regras acima."""
     falas = "\n".join(f"- {c.get('narracao', '')}" for c in roteiro.get("cenas") or [])
     evitar = ", ".join((getattr(perfil, "estilo", None) or {}).get("palavras_evitar") or [])
     prompt = (
@@ -129,6 +131,8 @@ def gerar_texto(roteador, roteiro, tema, *, creditos=None, perfil=None):
         "assunto (sem # genéricas como #viral ou #fyp). Use só fatos que estão na narração: nada de números, "
         "promessas ou fontes que não estejam lá."
         + (f" Não use estas palavras: {evitar}." if evitar else "")
+        + (f"\n\nAlteração pedida pelo dono do canal (siga, sem inventar fatos): {str(pedido).strip()[:2000]}\n"
+           if pedido and str(pedido).strip() else "")
         + ' Responda só em JSON: {"titulo": "...", "descricao": "...", "hashtags": ["..."]}'
     )
     try:

@@ -15,6 +15,7 @@
 ## ✅ Pronto
 | ID | Cartão | Spec |
 |---|---|---|
+| K44 | Refazer pelo painel só o item com alteração pedida (09/12): cena (correção no prompt, sem cache), voz (fala nova entre aspas ou outra voz), trilha (outra do mesmo clima), capa (título ou cena) e post; antigos em `antigos/`, mesmas opções da produção (`opcoes.json`), nunca pede o clipe pago; botão **Refazer agora** com estimativa e comando `refazer`. Teste real: cena 2 do chá verde refeita e remontada (US$ 0,00). Pedidos da fila ficam para depois; verificado por agente | [21](docs/sdd/21-refazer-item.md) |
 | K64 | Versão 1.0 (05/12): `__version__ = "1.0.0"`, `--versao` e versão no `status`, README com o primeiro vídeo em 5 passos, notas em `docs/versao-1.0.md` e marca `v1.0.0` no Git; verificado por agente | — |
 | K33 | CapCut operado pelo Claude no navegador do Claude: skill `capcut-navegador` (montagem + acabamento no CapCut web, login e aprovação do Diego, só mídia do Studio) e `linha_do_tempo.json`; teste real em 03/12/2026 (chá verde: imagens FLUX, convite final, 30,5 s, −13,5 LUFS, aprovado pelo Diego). Arrastar bordas, Substituir, escolher arquivos e downloads em nova aba ficam com o Diego | [13](docs/sdd/13-capcut-navegador.md) · D23 |
 | K19a | Um pedido pago por vídeo e teto somando as execuções (01/12): `gasto.json` lançado antes de cada chamada, trava da pasta, só a cena 1 anima com IA e as demais usam zoom; vale em `produzir`, no servidor e no `benchmark`. 649 testes, 29 quebras propositais acusadas, demonstração com provedores falsos (sem gasto). Verificado por agente e corrigido | 20 |
@@ -116,7 +117,6 @@ K07–K10 prontos em 16/10/2026. Falta só o K06 (roda no PC, com a chave do Gem
 ### Camada 8 — Painel (spec 15)
 | ID | Cartão | Spec | Depende de | Aceite |
 |---|---|---|---|---|
-| K44 | Refazer pelo painel só o item com alteração pedida (uma cena, a voz, a trilha, a capa ou o post), usando o comentário como correção e sem pagar de novo o resto; marca a revisão como atendida | [15](docs/sdd/15-painel.md) | K43 | Pedir alteração na cena 2 do chá verde troca só a cena 2 e remonta o vídeo |
 | K45 | Anúncios (chamada para ação, formatos por plataforma, cuidado com promessas) como novo tipo de peça no painel | — | K43 | Spec própria aprovada pelo Diego |
 
 ### Camada 9 — Acervo de mídia para os agentes (spec 16, aprovada pelo Diego em 21/11/2026)

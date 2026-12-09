@@ -8,7 +8,16 @@ const STATUS = {
   cancelado: ["Cancelado", ""], pronto: ["Pronto", "ok"], pronto_com_avisos: ["Pronto com avisos", "alerta"],
   incompleto: ["Incompleto", ""],
 };
-const DECISAO = { aprovado: ["Aprovado por você", "ok"], alterar: ["Alteração pedida", "alerta"] };
+const DECISAO = { aprovado: ["Aprovado por você", "ok"], alterar: ["Alteração pedida", "alerta"],
+  refeito: ["Refeito", "info"] };
+// O que escrever ao pedir alteração de cada tipo de item (K44: o comentário vira a correção).
+const DICAS = {
+  cena: "O que mudar na imagem? (vira a correção da cena)",
+  voz: "Comece com a nova fala entre aspas; sem aspas no começo, só troca a voz",
+  trilha: "Por que trocar? (o Studio escolhe outra do mesmo clima)",
+  capa: "Comece com o novo título entre aspas, ou diga “cena 3” para usar outra imagem",
+  post: "O que mudar no texto? (ex.: mais curto, sem a hashtag X)",
+};
 const TIPOS = { video: "Vídeo", imagem: "Imagem" };
 let filtroAtual = "todos";
 let relogio = null;
@@ -178,7 +187,7 @@ function cartaoProjeto(p) {
 
 // ---------------------------------------------------------------- um projeto
 function caixaDecisao(id, item, atual, rotulo) {
-  const comentario = el("textarea", { placeholder: "O que mudar? (obrigatório para pedir alteração)",
+  const comentario = el("textarea", { placeholder: DICAS[item.split("_")[0]] || "O que mudar? (obrigatório para pedir alteração)",
     "aria-label": "Comentário sobre " + rotulo, maxlength: 2000, hidden: true });
   const estado = el("div", { classe: "estado" });
   const mostrarEstado = d => {
@@ -199,6 +208,7 @@ function caixaDecisao(id, item, atual, rotulo) {
         criado_em: new Date().toISOString() });
       comentario.value = ""; comentario.hidden = true;
       avisar(r.aviso ? "Decisão salva. " + r.aviso : (decisao === "aprovado" ? "Aprovado." : "Alteração registrada."));
+      if (decisao === "alterar" && DICAS[item.split("_")[0]]) rota();  // mostra o botão "Refazer agora"
     } catch (e) { avisar(e.message, true); }
     botao.disabled = false;
   };
@@ -221,7 +231,39 @@ function origemTexto(o) {
   return partes.join(" · ");
 }
 
-function cartaoCena(id, c) {
+function blocoRefazer(id, r) {
+  if (!r) return null;
+  const t = r.trabalho;
+  const caixa = el("div", { classe: "refazer" });
+  if (t && t.estado === "refazendo") {
+    caixa.append(el("span", { classe: "selo info", texto: "Refazendo" }), " ",
+      el("span", { texto: (t.itens || []).join(", ").replaceAll("_", " ") + " · " + (t.mensagem || "") }));
+    return caixa;
+  }
+  if (t && t.estado === "pronto") {
+    caixa.append(el("p", {}, el("span", { classe: "selo ok", texto: "Refeito" }), " ",
+      (t.itens || []).join(", ").replaceAll("_", " ") + " · " + (t.mensagem || "") + " · " + dinheiro(t.custo_usd)));
+  } else if (t && t.estado === "erro") {
+    caixa.append(el("p", { classe: "erro", texto: "Não deu para refazer: " + (t.mensagem || "erro") }));
+  }
+  if (r.pendentes && r.pendentes.length) {
+    const custo = r.so_gratis ? "só serviços grátis nesta pasta" : "até " + dinheiro(r.estimativa_usd);
+    const botao = el("button", { type: "button", classe: "primario",
+      texto: `Refazer agora (${r.pendentes.join(", ").replaceAll("_", " ")} · ${custo})`,
+      onclick: async ev => {
+        const b = ev.currentTarget;
+        if (!confirm("Refazer só esses itens e remontar o vídeo? Os arquivos antigos vão para a pasta antigos/.")) return;
+        b.disabled = true;
+        try { await enviar(`/painel/api/projetos/${encodeURIComponent(id)}/refazer`, {}); avisar("Refazendo…"); rota(); }
+        catch (e) { avisar(e.message, true); b.disabled = false; }
+      } });
+    caixa.append(botao);
+  }
+  return caixa.childNodes.length ? caixa : null;
+}
+
+function cartaoCena(id, c, decisoes) {
+  const voz = "voz_" + String(c.numero).padStart(2, "0");
   const midia = c.video
     ? el("video", { classe: "midia-cena", src: arquivo(id, c.video), poster: arquivo(id, c.imagem), controls: true,
       preload: "none", playsinline: true, muted: true })
@@ -239,7 +281,9 @@ function cartaoCena(id, c) {
     c.texto_tela ? el("p", { classe: "meta" }, el("strong", { texto: "Na tela: " }), c.texto_tela) : null,
     el("p", { classe: "meta pequeno" }, origem),
     c.prompt_imagem ? el("details", {}, el("summary", { texto: "Prompt da imagem" }), el("p", { classe: "pequeno", texto: c.prompt_imagem })) : null,
-    caixaDecisao(id, c.item, c.decisao, "cena " + c.numero));
+    caixaDecisao(id, c.item, c.decisao, "cena " + c.numero),
+    c.voz ? el("details", {}, el("summary", { texto: "Voz desta cena" }),
+      caixaDecisao(id, voz, (decisoes || {})[voz], "voz da cena " + c.numero)) : null);
 }
 
 async function telaProjeto(id) {
@@ -262,6 +306,7 @@ async function telaProjeto(id) {
     p.cta ? el("p", {}, el("strong", { texto: "Chamada final: " }), p.cta) : null,
     el("h2", { texto: p.tipo === "imagem" ? "A peça" : "O vídeo" }),
     caixaDecisao(id, principal, p.decisoes[principal], p.tipo === "imagem" ? "a peça" : "o vídeo"),
+    blocoRefazer(id, p.refazer),
     el("h2", { texto: "Régua de qualidade" }),
     p.aprovado_regua === true ? el("p", {}, el("span", { classe: "selo ok", texto: "Passou na régua" }))
       : p.aprovado_regua === false ? el("p", {}, el("span", { classe: "selo alerta", texto: "Com problemas na régua" })) : null,
@@ -275,7 +320,13 @@ async function telaProjeto(id) {
     el("div", { classe: "topo-projeto" }, el("div", { classe: "player" }, midia), cabecalho),
   ];
   if (p.pedido) blocos.push(blocoPedido(p.pedido));
-  if (p.cenas.length) blocos.push(el("h2", { texto: "Cenas" }), el("div", { classe: "grade-cenas" }, p.cenas.map(c => cartaoCena(id, c))));
+  if (p.cenas.length) blocos.push(el("h2", { texto: "Cenas" }), el("div", { classe: "grade-cenas" }, p.cenas.map(c => cartaoCena(id, c, p.decisoes))));
+  if (p.trilha && p.trilha.ativo) {
+    blocos.push(el("h2", { texto: "Trilha" }), el("div", { classe: "cartao" },
+      el("p", { texto: [p.trilha.ativo.titulo, p.trilha.ativo.autor, p.trilha.ativo.fonte,
+        p.trilha.ativo.licenca ? "licença " + p.trilha.ativo.licenca : null].filter(Boolean).join(" · ") }),
+      caixaDecisao(id, "trilha", p.decisoes.trilha, "a trilha")));
+  }
   if (p.capa_arquivo || p.post) {
     const capaPost = el("div", { classe: "duas" });
     if (p.capa_arquivo) capaPost.append(el("div", { classe: "cartao" }, el("h3", { texto: "Capa" }),
@@ -302,7 +353,8 @@ async function telaProjeto(id) {
         el("td", {}, selo(DECISAO, r.decisao)), el("td", { texto: r.comentario || "" })))))));
   }
   trocar(...blocos);
-  if (["na_fila", "produzindo", "avaliando"].includes(p.status)) {
+  if (["na_fila", "produzindo", "avaliando"].includes(p.status)
+      || (p.refazer && p.refazer.trabalho && p.refazer.trabalho.estado === "refazendo")) {
     agendarAtualizacao("#/projeto/" + encodeURIComponent(id));
   }
 }

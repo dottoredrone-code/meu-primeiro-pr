@@ -130,10 +130,13 @@ def pesquisar(roteador, tema, max_resultados=5):
     )
 
 
-def gerar_imagem(roteador, prompt, saida, perfil=None, proporcao=None, cena=None):
-    """Com `cena` (do roteiro), cada serviço recebe o prompt no molde dele, já conferido (K35)."""
+def gerar_imagem(roteador, prompt, saida, perfil=None, proporcao=None, cena=None, usar_cache=True):
+    """Com `cena` (do roteiro), cada serviço recebe o prompt no molde dele, já conferido (K35).
+    usar_cache=False: imagem nova mesmo com o mesmo prompt (K44: o Diego pediu para refazer)."""
     proporcao = proporcao or (perfil.formato.get("proporcao") if perfil else None)
     extra = {"proporcao": proporcao} if proporcao else {}
+    if not usar_cache:
+        extra["usar_cache"] = False
     if cena is not None:
         from .prompts_midia import neutro_da_cena
 

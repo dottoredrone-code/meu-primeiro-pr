@@ -7,13 +7,15 @@ Nada aqui recebe caminho do navegador: projeto é um id (nome da pasta em `saida
 
 import json
 import re
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 ID_PROJETO = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 ID_PEDIDO = re.compile(r"^stu_[0-9a-f]{4,32}$")
 HASH = re.compile(r"^[0-9a-f]{64}$")
-ITEM = re.compile(r"^(video|capa|post|peca|cena_\d{2})$")
+ITEM = re.compile(r"^(video|capa|post|peca|trilha|cena_\d{2}|voz_\d{2})$")
 ARQUIVO = re.compile(r"^(video_final\.mp4|capa\.jpg|peca\.png|base\.png|cena_\d{2}\.(png|jpg|mp4)|voz_\d{2}\.(mp3|wav))$")
 DECISOES = ("aprovado", "alterar")
 PASTAS_FORA = {"pedidos", "teste-voz", "percepcao"}  # pastas de saídas/ que não são projetos
@@ -70,6 +72,10 @@ class Painel:
         self.caminho_banco = str(caminho_banco)
         self.config = config
         self.servico = servico
+        self.trabalhos = {}  # K44: projeto → estado do "refazer" (só na memória do servidor)
+        self._trava_trabalhos = threading.Lock()
+        self.produzir = None  # testes trocam a produção por uma falsa
+        self.rodar = lambda alvo: threading.Thread(target=alvo, name="studio-refazer", daemon=True).start()
 
     def _banco(self):
         from .banco import Banco
@@ -261,7 +267,7 @@ class Painel:
             "referencia": rel.get("referencia"), "capcut": bool(rel.get("capcut")),
             "aprovado_regua": rel.get("aprovado"), "cenas": cenas,
             "decisoes": {k: v for k, v in ultimas.items()}, "historico": revisoes[:100],
-            "pedido": None,
+            "pedido": None, "refazer": self._estado_refazer(pid, pasta, revisoes),
         }
         if pedido:
             res = pedido.get("resultado") or {}
@@ -273,6 +279,75 @@ class Painel:
                                  "criado_em": pedido["criado_em"]}
         return detalhe
 
+    # -- refazer (K44, spec 21) ------------------------------------------------
+    def _estado_refazer(self, pid, pasta, revisoes):
+        from .refazer import estimativa, pendentes
+
+        refazivel = (pasta / "roteiro.json").is_file() and not ID_PEDIDO.fullmatch(pid)  # pedido da fila: ainda não
+        lista = pendentes(revisoes) if refazivel else []
+        gasto = _ler_json(pasta / "gasto.json")
+        gasto = gasto if isinstance(gasto, dict) else {}
+        with self._trava_trabalhos:
+            trabalho = dict(self.trabalhos[pid]) if pid in self.trabalhos else None
+        return {"pendentes": [i for i, _ in lista], "estimativa_usd": estimativa(i for i, _ in lista),
+                "gasto_usd": gasto.get("gasto_usd") if isinstance(gasto.get("gasto_usd"), (int, float)) else None,
+                "so_gratis": bool(gasto.get("so_gratis")) or (pasta / "relatorio.json").is_file() and not gasto,
+                "trabalho": trabalho}
+
+    def refazer(self, pid, dados):
+        """Começa a refazer, em segundo plano, os itens com alteração pendente (ou só `item`)."""
+        from .refazer import ITEM_REFAZER, pendentes
+
+        dados = dados if isinstance(dados, dict) else {}
+        item = dados.get("item")
+        if item is not None and (not isinstance(item, str) or not ITEM_REFAZER.fullmatch(item)):
+            raise ErroPainel("item inválido para refazer (use cena_01…, voz_01…, trilha, capa ou post)")
+        pasta = self.pasta(pid)
+        if not (pasta / "roteiro.json").is_file():
+            raise ErroPainel("este projeto não tem roteiro: refazer um item só vale para vídeos", 409)
+        if ID_PEDIDO.fullmatch(pid):  # o resultado entregue ao Ops ficaria desatualizado (spec 21, limite)
+            raise ErroPainel("pedido da fila (Ops/Hermes): refazer pedido ainda não está pronto; faça um pedido novo",
+                             409)
+        with self._banco() as banco:
+            lista = pendentes(banco.revisoes(pid))
+        if item:
+            lista = [p for p in lista if p[0] == item]
+        if not lista:
+            raise ErroPainel("nada para refazer: peça a alteração com um comentário primeiro", 409)
+        with self._trava_trabalhos:
+            atual = self.trabalhos.get(pid)
+            if atual and atual["estado"] == "refazendo":
+                raise ErroPainel("já estou refazendo este projeto: espere terminar", 409)
+            estado = {"estado": "refazendo", "itens": [i for i, _ in lista], "mensagem": "começando…",
+                      "inicio": int(time.time()), "custo_usd": None}
+            self.trabalhos[pid] = estado
+        self.rodar(lambda: self._refazer_agora(pid, pasta, item))
+        return {"ok": True, **estado}
+
+    def _refazer_agora(self, pid, pasta, item):
+        from .gasto import ErroGasto
+        from .refazer import atender
+        from .seguranca import mascarar
+
+        def anotar(**campos):
+            with self._trava_trabalhos:
+                self.trabalhos[pid] = {**self.trabalhos[pid], **campos}
+
+        def aviso(texto):
+            if str(texto).startswith("=="):  # só as etapas, sem detalhe técnico
+                anotar(mensagem=mascarar(str(texto).lstrip("= "))[:200])
+
+        try:
+            rel, itens = atender(pasta, pid, self.caminho_banco, item=item, config=self.config, aviso=aviso,
+                                 produzir=self.produzir)
+            anotar(estado="pronto", itens=itens, custo_usd=rel.get("custo_usd"), aprovado=rel.get("aprovado"),
+                   mensagem="pronto: vídeo remontado" + ("" if rel.get("aprovado") else " (a régua achou problemas)"))
+        except (Exception, ErroGasto) as e:  # ErroGasto é BaseException: tratada aqui, o servidor não cai
+            anotar(estado="erro", mensagem=mascarar(str(e))[:300] or type(e).__name__)
+        except BaseException:  # Ctrl+C ou saída: o estado não pode ficar "refazendo" para sempre
+            anotar(estado="erro", mensagem="interrompido")
+            raise
+
     # -- ações ----------------------------------------------------------------
     def revisar(self, pid, dados):
         """Grava a decisão do Diego sobre um item. Aprovar o vídeo (ou a peça) de um pedido aprova o pedido."""
@@ -282,7 +357,7 @@ class Painel:
         comentario = dados.get("comentario")
         comentario = comentario.strip() if isinstance(comentario, str) else ""
         if not ITEM.fullmatch(item):
-            raise ErroPainel("item inválido (use video, capa, post, peca ou cena_01…)")
+            raise ErroPainel("item inválido (use video, capa, post, peca, trilha, cena_01… ou voz_01…)")
         if decisao not in DECISOES:
             raise ErroPainel("decisão inválida (use aprovado ou alterar)")
         if decisao == "alterar" and not comentario:

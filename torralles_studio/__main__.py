@@ -410,6 +410,43 @@ def comando_produzir(args, roteador, perfil):
     return 0 if rel["aprovado"] else 2
 
 
+def comando_refazer(args, perfil):
+    """K44: refaz só os itens com alteração pedida (painel ou --comentario) e remonta o vídeo."""
+    from .config import caminho_banco
+    from .gasto import ErroGasto
+    from .montagem import ErroMontagem
+    from .producao import ErroProducao
+    from .rede import ErroProvedor
+    from .refazer import ErroRefazer, atender
+    from .seguranca import mascarar
+
+    pasta = Path(args.pasta)
+    if not (pasta / "roteiro.json").is_file():
+        print(f"✗ {pasta} não tem roteiro.json (use a pasta de um vídeo do produzir)", file=sys.stderr)
+        return 1
+    try:
+        rel, itens = atender(pasta, pasta.name, caminho_banco(args.config), item=args.item,
+                             comentario=args.comentario, config=args.config, perfil=perfil,
+                             aviso=lambda t: print(t, file=sys.stderr, flush=True))
+    except KeyboardInterrupt:
+        print(f"\n✗ interrompido. Os arquivos antigos estão em {pasta / 'antigos'} e o pedido continua pendente; "
+              "rode 'refazer' de novo para continuar.", file=sys.stderr)
+        return 130
+    except ErroRefazer as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 1
+    except (ErroProducao, ErroMontagem, ErroProvedor, OSError, ErroGasto) as e:
+        print(f"✗ parou: {mascarar(str(e))}\n  Os arquivos antigos estão em {pasta / 'antigos'}; o pedido continua "
+              "pendente. Rode de novo para continuar.", file=sys.stderr)
+        return 1
+    for problema in rel["problemas"]:
+        print(f"✗ {problema}")
+    print(f"{'✓' if rel['aprovado'] else '⚠'} refeito: {', '.join(itens)} · {rel['video']} · US$ {rel['custo_usd']:.3f}")
+    if rel.get("antigos"):
+        print(f"  antigos: {rel['antigos']}")
+    return 0 if rel["aprovado"] else 2
+
+
 def comando_servidor(args):
     from .config import RAIZ, caminho_banco
     from .servico import ServicoPecas
@@ -880,6 +917,12 @@ def main(argv=None):
     s.add_argument("--sem-conferir-voz", action="store_true",
                    help="não transcreve a narração para conferir a pronúncia (mais rápido, sem custo de transcrição)")
 
+    s = sub.add_parser("refazer", help="refaz só os itens com alteração pedida no painel e remonta o vídeo (K44)")
+    s.add_argument("pasta", help="saidas/<tema>")
+    s.add_argument("--item", help="só este item: cena_01…, voz_01…, trilha, capa ou post")
+    s.add_argument("--comentario", help="registra a alteração do --item agora (sem o painel)")
+    s.add_argument("-p", "--perfil", help="perfil do projeto (o mesmo usado no produzir)")
+
     s = sub.add_parser("prompt-midia", help="prompt pronto de cada serviço para uma ideia, já conferido (K35)")
     s.add_argument("ideia", help="descrição da imagem, em inglês de preferência")
     s.add_argument("-m", "--modalidade", default="imagem",
@@ -1058,6 +1101,8 @@ def main(argv=None):
 
     if args.comando == "produzir":
         return comando_produzir(args, roteador, perfil)
+    if args.comando == "refazer":
+        return comando_refazer(args, perfil)
     if args.comando == "analisar-referencia":
         return comando_analisar_referencia(args, roteador)
     if args.comando == "perfil-referencia":

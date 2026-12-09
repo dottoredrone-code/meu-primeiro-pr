@@ -591,6 +591,19 @@ class Banco:
                                    "VALUES (?, ?, ?, ?, ?)", (projeto, item, decisao, comentario, _agora()))
         return cur.lastrowid
 
+    def marcar_atendidas(self, projeto, itens, ate_id=None):
+        """Os pedidos de alteração destes itens foram refeitos (K44). ate_id: só os lidos antes de refazer (um
+        pedido feito no meio continua pendente)."""
+        itens = list(itens)
+        if not itens:
+            return 0
+        filtro, extra = ("AND id <= ? ", [int(ate_id)]) if ate_id is not None else ("", [])
+        with self.con:
+            cur = self.con.execute(
+                f"UPDATE revisoes SET atendida = 1 WHERE projeto = ? AND decisao = 'alterar' AND atendida = 0 {filtro}"
+                f"AND item IN ({','.join('?' * len(itens))})", [projeto, *extra, *itens])
+        return cur.rowcount
+
     def revisoes(self, projeto=None):
         """Decisões (mais novas primeiro); sem `projeto`, de todos."""
         sql, args = "SELECT * FROM revisoes", []
