@@ -467,7 +467,8 @@ def _limpar_para_roteiro_novo(pasta):
 def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesquisar=False, trilha=None, bpm=None,
                    cfg_montagem=None, aviso=None, refazer_roteiro=False, biblioteca=None, trilha_auto=True,
                    capcut=False, fatos=None, proporcao=None, conferir_voz=None, perfis_referencia=None,
-                   efeitos_auto=True, publicacao=True, juiz_imagem=True, video_banco=True, ajustes=None):
+                   efeitos_auto=True, publicacao=True, juiz_imagem=True, video_banco=True, ajustes=None,
+                   sonoplastia_auto=True):
     """Produz o vídeo e devolve o relatório (também salvo em pasta/relatorio.json).
 
     perfis_referencia: arquivo das faixas por categoria (K13; padrão config/perfis_referencia.toml). Vídeo fora
@@ -475,7 +476,8 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
 
     biblioteca: com ela, cena cuja imagem nenhuma IA conseguiu gerar usa uma foto gratuita com licença, e
     (com trilha_auto e sem `trilha`) a música de fundo é escolhida pelo clima do roteiro (K21); com efeitos_auto,
-    cada corte ganha um som curto do acervo local, pelo clima da cena que entra.
+    cada corte ganha um som curto do acervo local, pelo clima da cena que entra; com sonoplastia_auto, os "sons"
+    do roteiro viram sonoplastia (no tempo da palavra falada) e ambiente (sob a cena) do acervo local (K49).
 
     ajustes (K44, refazer pelo painel; ver refazer.py): {"cenas": {n, …} sem vídeo de banco, "vozes": {n: [provedor
     a evitar]} pedindo voz nova sem cache, "trilha_evitar": [hash], "post_pedido": "texto"}. Valem só nesta rodada.
@@ -502,7 +504,8 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
     animar = animadores(roteador)  # sem animação grátis, recusa antes de gastar
     _gravar_opcoes(pasta, {"trilha": str(trilha) if trilha else None, "bpm": bpm, "trilha_auto": trilha_auto,
                            "efeitos_auto": efeitos_auto, "publicacao": publicacao, "juiz_imagem": juiz_imagem,
-                           "video_banco": video_banco, "conferir_voz": conferir_voz is not None, "capcut": capcut})
+                           "video_banco": video_banco, "conferir_voz": conferir_voz is not None, "capcut": capcut,
+                           "sonoplastia_auto": sonoplastia_auto})
     orcamento = roteador.orcamento
     if isinstance(orcamento, OrcamentoDoVideo) and orcamento.so_gratis:
         avisar("⚠ pasta de antes do registro de gasto: só uso o que é grátis (para gastar, use outra pasta)")
@@ -723,6 +726,32 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
             avisar(f"  · {aviso_sons}")
             etapa("efeitos", None, aviso=aviso_sons)
 
+    # 4c. Sonoplastia e ambiente pelos "sons" do roteiro (K49, spec 22): só do acervo local, grátis
+    sonoplastia, sons_faltando = [], []
+    if sonoplastia_auto and biblioteca is not None:
+        from .sonoplastia import escolher_sons
+
+        pedidos = [(roteiro["cenas"][i].get("sons") if i < len(roteiro["cenas"]) else None) or []
+                   for i in range(len(cenas))]
+        if any(pedidos):
+            escolhas, sons_faltando = escolher_sons(biblioteca, pedidos, perfil=perfil)
+            for i, (cena, da_cena) in enumerate(zip(cenas, escolhas), 1):
+                if da_cena:
+                    cena["sons"] = [{"arquivo": s["arquivo"], "tipo": s["tipo"], "gatilhos": s["gatilhos"]}
+                                    for s in da_cena]
+                for s in da_cena:
+                    sonoplastia.append({"cena": i, "pedido": s["pedido"], "tipo": s["tipo"],
+                                        **{k: s["ativo"].get(k) for k in ("hash", "caminho", "licenca", "fonte",
+                                                                          "autor", "link", "titulo")}})
+            if sonoplastia:
+                etapa("sonoplastia", "acervo", quantidade=len(sonoplastia), faltando=len(sons_faltando))
+            if sons_faltando:
+                lista = "; ".join(f"cena {f['cena']}: {f['som']}" for f in sons_faltando[:8])
+                avisar(f"  · sons do roteiro sem arquivo no acervo ({len(sons_faltando)}): {lista}. Para ter: "
+                       "importar-acervo <pasta> --tipo sonoplastia (ou ambiente) --licenca pixabay --fonte Pixabay")
+                if not sonoplastia:
+                    etapa("sonoplastia", None, aviso=f"{len(sons_faltando)} sons do roteiro sem arquivo no acervo")
+
     # 5. Montagem final + régua da spec 03 §3.6
     avisar("== montagem final")
     final = pasta / "video_final.mp4"
@@ -730,11 +759,12 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
         resultado = montar(cenas, final, proporcao=proporcao, trilha=trilha, bpm=bpm, cfg=cfg_montagem,
                            pasta_trabalho=pasta / "montagem", duracao_alvo=duracao)
     except (ErroMontagem, ErroProvedor) as e:
-        if not musica and not sons:
+        if not musica and not sons and not sonoplastia:
             raise
-        avisar(f"  ⚠ a montagem falhou com trilha/efeitos ({e}); tentando só com a narração")
+        avisar(f"  ⚠ a montagem falhou com trilha/efeitos/sons ({e}); tentando só com a narração")
         for cena in cenas:
             cena.pop("efeito", None)
+            cena.pop("sons", None)
         # Se falhar de novo, o problema não era a trilha nem os efeitos: o erro sobe e a trilha escolhida fica
         resultado = montar(cenas, final, proporcao=proporcao, cfg=cfg_montagem, pasta_trabalho=pasta / "montagem",
                            duracao_alvo=duracao)
@@ -743,7 +773,9 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
             etapas.append({"etapa": "trilha", "provedor": None, "reaproveitado": False, "aviso": str(e)})
         if sons:
             etapas.append({"etapa": "efeitos", "provedor": None, "reaproveitado": False, "aviso": str(e)})
-        musica, sons = None, []
+        if sonoplastia:
+            etapas.append({"etapa": "sonoplastia", "provedor": None, "reaproveitado": False, "aviso": str(e)})
+        musica, sons, sonoplastia = None, [], []
     conferencia = verificar_montagem(resultado, duracao_pedida=duracao)
     relatorio = {
         "tema": tema, "video": str(final), "proporcao": proporcao, "duracao_s": resultado["duracao_s"],
@@ -754,6 +786,8 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
         "fotos_gratuitas": {k: v for k, v in fotos.items() if int(k) <= total},
         "trilha": musica,
         "efeitos": sons,  # som de cada corte, com fonte e licença (D18)
+        "sonoplastia": sonoplastia,  # K49: sons de ação e de fundo do roteiro, com fonte e licença
+        "sons_faltando": sons_faltando,  # sons pedidos pelo roteiro sem arquivo no acervo (para o K50)
     }
     categoria = getattr(perfil, "categoria", None)
     if categoria:
@@ -765,7 +799,8 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
         relatorio["referencia"] = {"categoria": categoria, "medidas": medidas, "perfil_medido": bool(faixas),
                                    "alertas": alertas_referencia(medidas, faixas, categoria) if faixas else []}
     terceiros = (list(relatorio["fotos_gratuitas"].values()) + ([musica["ativo"]] if musica else [])
-                 + [{k: v for k, v in s.items() if k not in ("cena", "nome")} for s in sons])
+                 + [{k: v for k, v in s.items() if k not in ("cena", "nome")} for s in sons]
+                 + [{k: v for k, v in s.items() if k not in ("cena", "pedido", "tipo")} for s in sonoplastia])
     if biblioteca is not None and terceiros:
         creditos = biblioteca.creditos(terceiros)
         relatorio["creditos"] = creditos  # vai na descrição do vídeo (CC-BY exige crédito)

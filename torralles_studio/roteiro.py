@@ -35,7 +35,9 @@ SISTEMA_ROTEIRO = (
     '"prompt_movimento": str, "duracao": número, "clima": str, "sons": [str], "texto_tela": str}]}. '
     f"clima é um destes: {', '.join(CLIMAS)}. "
     f"sons: até {MAX_SONS_POR_CENA} efeitos sonoros curtos por cena, em português (ex.: \"passos na madeira\"); "
-    "lista vazia se a cena não pede som. "
+    "lista vazia se a cena não pede som. Cada som é um som de ação, que acontece na cena (\"xícara na mesa\"), "
+    "ou um som de fundo, que dura a cena toda (\"chuva na janela\", \"cafeteria movimentada\"); comece pelo "
+    "nome do som (\"passos\", \"chuva\") e, se a narração falar dele, use a mesma palavra. "
     "Narração e texto na tela em português do Brasil; prompts de imagem e movimento em inglês, bem descritivos. "
     "A primeira cena é o gancho: pergunta concreta, fato surpreendente ou promessa, sem enrolar. "
     "A última cena fecha com a chamada para ação."

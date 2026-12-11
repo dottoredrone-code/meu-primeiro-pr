@@ -240,6 +240,71 @@ class TestProduzirVideo(unittest.TestCase):
             self.assertEqual(sem["efeitos"], [])
             self.assertNotIn("voz_menos_efeitos_lu", sem["medidas"])
 
+    def test_sonoplastia_e_ambiente_pelos_sons_do_roteiro(self):  # K49, spec 22
+        from torralles_studio import acervo
+        from torralles_studio.banco import Banco
+        from torralles_studio.biblioteca import Biblioteca
+
+        roteiro = json.loads(json.dumps(ROTEIRO))
+        roteiro["cenas"][0]["sons"] = ["xícara na mesa", "chuva na janela"]
+        roteiro["cenas"][1]["sons"] = ["sirene distante"]
+        rt, loop = self.montar(roteiros=[json.dumps(roteiro)])
+        with tempfile.TemporaryDirectory() as d, Banco(Path(d) / "b.db") as banco:
+            bib = Biblioteca(Path(d) / "bib", banco)
+            for tipo, nome, f, lic in (("sonoplastia", "cup-on-table.mp3", 2000, "pixabay"),
+                                       ("ambiente", "rain-window.mp3", 500, "cc-by")):
+                pasta = Path(d) / tipo
+                pasta.mkdir()
+                _ff("-f", "lavfi", "-i", f"sine=f={f}:d=1.5", str(pasta / nome))
+                acervo.importar_pasta(bib, pasta, tipo, lic, "Freesound" if lic == "cc-by" else "Pixabay",
+                                      autor="Fulano" if lic == "cc-by" else None)
+            rel = produzir_video(rt, loop, "chá verde", Path(d) / "v", duracao=8, biblioteca=bib, capcut=True,
+                                 trilha_auto=False, efeitos_auto=False, cfg_montagem={"preset": "ultrafast"})
+            self.assertEqual([(s["cena"], s["tipo"], s["licenca"]) for s in rel["sonoplastia"]],
+                             [(1, "sonoplastia", "pixabay"), (1, "ambiente", "cc-by")])
+            self.assertIn("rain-window", (Path(d) / "v" / "creditos.txt").read_text("utf-8"))  # CC BY exige crédito
+            self.assertEqual(rel["sons_faltando"], [{"cena": 2, "som": "sirene distante"}])
+            self.assertGreaterEqual(rel["medidas"]["voz_menos_sonoplastia_lu"], 10)
+            self.assertGreaterEqual(rel["medidas"]["voz_menos_ambiente_lu"], 18)
+            self.assertFalse([p for p in rel["problemas"] if "LU" in p])
+            self.assertTrue((Path(d) / "v" / "capcut" / "02_audio" / "sons.wav").is_file())
+            self.assertTrue(json.loads((Path(d) / "v" / "opcoes.json").read_text("utf-8"))["sonoplastia_auto"])
+            sem = produzir_video(*self.montar(roteiros=[]), "chá verde", Path(d) / "v", duracao=8, biblioteca=bib,
+                                 trilha_auto=False, efeitos_auto=False, sonoplastia_auto=False,
+                                 cfg_montagem={"preset": "ultrafast"})
+            self.assertEqual((sem["sonoplastia"], sem["sons_faltando"]), ([], []))
+            self.assertNotIn("voz_menos_sonoplastia_lu", sem["medidas"])
+
+    def test_montagem_que_falha_com_sons_tenta_sem_eles(self):  # K49: mesma regra da trilha e dos efeitos
+        from torralles_studio import acervo, producao
+        from torralles_studio.banco import Banco
+        from torralles_studio.biblioteca import Biblioteca
+        from torralles_studio.montagem import ErroMontagem
+
+        roteiro = json.loads(json.dumps(ROTEIRO))
+        roteiro["cenas"][0]["sons"] = ["xícara na mesa"]
+        rt, loop = self.montar(roteiros=[json.dumps(roteiro)])
+        original, chamadas = producao.montar, []
+
+        def montar_falso(cenas, *a, **kw):
+            chamadas.append([bool(c.get("sons")) for c in cenas])
+            if any(c.get("sons") for c in cenas):
+                raise ErroMontagem("filtro quebrado")
+            return original(cenas, *a, **kw)
+
+        with tempfile.TemporaryDirectory() as d, Banco(Path(d) / "b.db") as banco, \
+                mock.patch.object(producao, "montar", montar_falso):
+            bib = Biblioteca(Path(d) / "bib", banco)
+            pasta = Path(d) / "s"
+            pasta.mkdir()
+            _ff("-f", "lavfi", "-i", "sine=f=2000:d=1", str(pasta / "cup.mp3"))
+            acervo.importar_pasta(bib, pasta, "sonoplastia", "pixabay", "Pixabay")
+            rel = produzir_video(rt, loop, "chá verde", Path(d) / "v", duracao=8, biblioteca=bib, trilha_auto=False,
+                                 efeitos_auto=False, cfg_montagem={"preset": "ultrafast"})
+        self.assertEqual(chamadas, [[True, False], [False, False]])
+        self.assertEqual(rel["sonoplastia"], [])
+        self.assertTrue([e for e in rel["etapas"] if e["etapa"] == "sonoplastia" and e.get("aviso")])
+
     def test_narracao_errada_e_refeita_com_outra_voz(self):  # K18
         rt, loop = self.montar()
         voz2 = Voz()

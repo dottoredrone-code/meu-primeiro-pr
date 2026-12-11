@@ -15,6 +15,7 @@
 ## ✅ Pronto
 | ID | Cartão | Spec |
 |---|---|---|
+| K49 | Sonoplastia e ambiente pelos "sons" do roteiro (11/12): tradução em `config/sons.toml`, busca no acervo local (`sonoplastia.py`), som de ação no tempo da palavra falada ou logo após o corte (12 LU abaixo da voz), ambiente em loop sob a cena (22 LU), faixa `sons.wav` (também no CapCut), créditos, `sons_faltando` no relatório e `--sem-sonoplastia`; custo US$ 0. Teste real depende de sons no acervo (K50); verificado por agente | [22](docs/sdd/22-sonoplastia.md) |
 | K44 | Refazer pelo painel só o item com alteração pedida (09/12): cena (correção no prompt, sem cache), voz (fala nova entre aspas ou outra voz), trilha (outra do mesmo clima), capa (título ou cena) e post; antigos em `antigos/`, mesmas opções da produção (`opcoes.json`), nunca pede o clipe pago; botão **Refazer agora** com estimativa e comando `refazer`. Teste real: cena 2 do chá verde refeita e remontada (US$ 0,00). Pedidos da fila ficam para depois; verificado por agente | [21](docs/sdd/21-refazer-item.md) |
 | K64 | Versão 1.0 (05/12): `__version__ = "1.0.0"`, `--versao` e versão no `status`, README com o primeiro vídeo em 5 passos, notas em `docs/versao-1.0.md` e marca `v1.0.0` no Git; verificado por agente | — |
 | K33 | CapCut operado pelo Claude no navegador do Claude: skill `capcut-navegador` (montagem + acabamento no CapCut web, login e aprovação do Diego, só mídia do Studio) e `linha_do_tempo.json`; teste real em 03/12/2026 (chá verde: imagens FLUX, convite final, 30,5 s, −13,5 LUFS, aprovado pelo Diego). Arrastar bordas, Substituir, escolher arquivos e downloads em nova aba ficam com o Diego | [13](docs/sdd/13-capcut-navegador.md) · D23 |
@@ -123,7 +124,6 @@ K07–K10 prontos em 16/10/2026. Falta só o K06 (roda no PC, com a chave do Gem
 | ID | Cartão | Spec | Depende de | Aceite |
 |---|---|---|---|---|
 | K48 | Busca para agentes: `acervo buscar --json`, `acervo usar --para`, MCP `buscar_midia`, filtros no painel | [16](docs/sdd/16-acervo-midia.md) | K47 | Teste do Remotion montado com trilha e efeito do acervo e `creditos.txt` certo |
-| K49 | `produzir` usa sonoplastia pelos "sons" do roteiro e ambiente por cena | [16](docs/sdd/16-acervo-midia.md) | K47 | Vídeo de teste com trilha, efeitos e som de ação no tempo certo |
 | K50 | Primeiro acervo com o Diego (~20 trilhas, ~40 efeitos, ~20 sonoplastias e ambientes) | [16](docs/sdd/16-acervo-midia.md) | K47 · termos conferidos | `acervo` lista itens com licença e medidas |
 
 ### Camada 7 — Fila gratuita de imagem e vídeo (D24)

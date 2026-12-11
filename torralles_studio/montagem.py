@@ -42,6 +42,11 @@ PADROES = {
     "trilha_lu_minimo": 10.0,     # eliminatório
     "efeito_lu_abaixo": 15.0,     # efeitos sonoros curtos: ao menos 15 LU abaixo da voz (spec 12 §3)
     "efeito_antes_s": 0.12,       # o som começa um pouco antes do corte
+    "sonoplastia_lu_abaixo": 12.0,  # som de ação (K49, spec 22): alvo voz − som
+    "sonoplastia_lu_minimo": 10.0,  # eliminatório
+    "ambiente_lu_abaixo": 22.0,   # som de fundo sob a cena inteira
+    "ambiente_lu_minimo": 18.0,   # eliminatório
+    "sonoplastia_depois_s": 0.3,  # sem a palavra falada, o som de ação toca logo depois do corte
     "fonte": "Arial",             # o FFmpeg troca por uma parecida se não houver
     "crf": 20,
     "preset": "medium",
@@ -528,6 +533,13 @@ def _validar_cenas(cenas):
             raise ErroMontagem(f"cena {i}: arquivo de voz não encontrado")
         if c.get("efeito") and not Path(c["efeito"]).is_file():
             raise ErroMontagem(f"cena {i}: arquivo do efeito sonoro não encontrado")
+        for som in c.get("sons") or []:
+            if not isinstance(som, dict) or som.get("tipo") not in ("sonoplastia", "ambiente"):
+                raise ErroMontagem(f"cena {i}: som com formato inválido")
+            if not som.get("arquivo") or not Path(som["arquivo"]).is_file():
+                raise ErroMontagem(f"cena {i}: arquivo de som não encontrado")
+            if not isinstance(som.get("gatilhos", []), list):
+                raise ErroMontagem(f"cena {i}: 'gatilhos' do som precisa ser uma lista de palavras")
 
 
 def _clipe(origem, destino, comprimento, largura, altura, c):
@@ -586,6 +598,9 @@ def montar(cenas, saida, *, proporcao="9:16", trilha=None, bpm=None, primeira_ba
     cenas: [{"video": arquivo (vídeo ou imagem), "voz": arquivo ou None, "narracao": texto da legenda,
              "texto_tela": texto curto no alto (opcional), "duracao": segundos do roteiro (opcional),
              "efeito": som curto que toca no corte que abre a cena (opcional; 15 LU abaixo da voz),
+             "sons": [{"arquivo", "tipo": "sonoplastia" ou "ambiente", "gatilhos": [palavras]}] (opcional, K49):
+                     a sonoplastia toca quando um gatilho é falado (ou logo depois do corte), 12 LU abaixo da
+                     voz; o ambiente fica sob a cena inteira, 22 LU abaixo da voz,
              "fala": (início, fim[, pausas internas]) já medidos com trecho_falado (opcional; não mede de novo),
              "voz_lufs": nível da voz já medido com medir_volume (opcional),
              "palavras": [[palavra, início, fim], ...] no tempo do arquivo de voz (Whisper; opcional, K41: a
@@ -749,6 +764,9 @@ def _montar(cenas, saida, pasta, proporcao, largura, altura, trilha, bpm, primei
                         "voz_menos_efeitos_lu": None if nivel_ef is None or medida_voz["lufs"] is None
                         else round(medida_voz["lufs"] - nivel_ef, 1)}
 
+    # 4c. Sonoplastia e ambiente pelos "sons" do roteiro (K49, spec 22): faixa própria (sons.wav)
+    info_sons = _faixa_sons(cenas, tempos, falas, voz, medida_voz, total, pasta, c)
+
     # 5. Trilha abaixo da voz e abaixando quando ela entra
     info_trilha, mistura = None, voz
     for velho in ("trilha_bruta.wav", "trilha.wav", "mistura.wav"):  # de uma montagem anterior na mesma pasta
@@ -781,6 +799,13 @@ def _montar(cenas, saida, pasta, proporcao, largura, altura, trilha, bpm, primei
              "[0:a][1:a]amix=inputs=2:normalize=0:duration=first[a]", "-map", "[a]", "-c:a", "pcm_f32le",
              str(mistura)])
 
+    if info_sons:  # sons de ação e de fundo por cima de voz + trilha (já abaixam sozinhos para a voz)
+        com_sons = pasta / "mistura_sons.wav"
+        _ff(["-i", str(mistura), "-i", str(pasta / "sons.wav"), "-filter_complex",
+             "[0:a][1:a]amix=inputs=2:normalize=0:duration=first[a]", "-map", "[a]", "-c:a", "pcm_f32le",
+             str(com_sons)])
+        mistura = com_sons
+
     if info_efeitos:  # efeitos por cima de voz + trilha (a trilha só abaixa para a voz, não para os efeitos)
         com_efeitos = pasta / "mistura_efeitos.wav"
         _ff(["-i", str(mistura), "-i", str(efeitos_wav), "-filter_complex",
@@ -790,7 +815,7 @@ def _montar(cenas, saida, pasta, proporcao, largura, altura, trilha, bpm, primei
 
     # 6. Volume final
     audio = pasta / "audio_final.wav"
-    if medida_voz["lufs"] is None and not trilha and not info_efeitos:
+    if medida_voz["lufs"] is None and not trilha and not info_efeitos and not info_sons:
         shutil.copyfile(mistura, audio)  # vídeo sem som algum: nada a normalizar
         ganho_final = 0.0
     else:
@@ -851,10 +876,129 @@ def _montar(cenas, saida, pasta, proporcao, largura, altura, trilha, bpm, primei
         "legendas_tempo_real": sum(1 for x in tempos_legendas if x),  # K41: blocos com o tempo real das palavras
         "textos_tela": [{"inicio": a, "fim": b, "linhas": linhas} for a, b, linhas in textos_tela],
         "estilo_legenda": estilo, "voz": medida_voz, "trilha": info_trilha, "efeitos": info_efeitos,
+        "sons": info_sons,
         "sincronia": sinc, "volume_final": volume_final,
         "ganho_db": None if ganho_final is None else round(ganho_final, 2),  # da normalização final (exportação)
         "pasta_trabalho": str(pasta), "fps": c["fps"],
     }
+
+
+def _tempo_falado(cena, tp, fala, gatilhos):
+    """Momento (na linha do tempo) em que um gatilho é falado na cena, pelo tempo real das palavras (K41)."""
+    if not fala or not gatilhos or not cena.get("palavras"):
+        return None
+    deslocamento = tp["inicio"] + tp["fala_em"] - fala[0]
+    fim = tp["inicio"] + tp["duracao"] - 0.2
+    alvo = set(gatilhos)
+    for item in cena["palavras"]:
+        try:
+            palavra, inicio = item[0], float(item[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        n = _normal(palavra)
+        if n in alvo or (len(n) > 3 and n.endswith("s") and n[:-1] in alvo):
+            t = inicio + deslocamento
+            if tp["inicio"] <= t < fim:
+                return round(t, 3)
+    return None
+
+
+def _faixa_de(itens, total, destino):
+    """Mistura [(argumentos de entrada, filtro sem rótulos)] numa faixa do tamanho do vídeo."""
+    entradas, filtros, rotulos = [], [], []
+    for n, (args, cadeia) in enumerate(itens):
+        entradas += args
+        filtros.append(f"[{n}:a]aformat=sample_rates=48000:channel_layouts=stereo,{cadeia}[s{n}]")
+        rotulos.append(f"[s{n}]")
+    filtros.append(f"{''.join(rotulos)}amix=inputs={len(rotulos)}:normalize=0:duration=longest,"
+                   f"apad=whole_dur={total},atrim=0:{total}[f]")
+    _ff([*entradas, "-filter_complex", ";".join(filtros), "-map", "[f]", "-c:a", "pcm_f32le", str(destino)])
+
+
+def _abaixar_ate(faixa, voz_lufs, lu_abaixo, pasta):
+    """Nível da faixa; se ficou alta demais perto da voz, abaixa a faixa inteira (nunca sobe)."""
+    nivel = _nivel_curto(faixa)
+    if nivel is not None and voz_lufs is not None and voz_lufs - nivel < lu_abaixo:
+        ajustada = pasta / (faixa.stem + "_ajustada.wav")
+        _ff(["-i", str(faixa), "-af", f"volume={voz_lufs - nivel - lu_abaixo - 0.5:.2f}dB", "-c:a", "pcm_f32le",
+             str(ajustada)])
+        ajustada.replace(faixa)
+        nivel = _nivel_curto(faixa)
+    return nivel
+
+
+def _faixa_sons(cenas, tempos, falas, voz, medida_voz, total, pasta, c):
+    """sons.wav com a sonoplastia no tempo certo e o ambiente sob cada cena (K49). None se não houver sons."""
+    for velho in ("sons_acao.wav", "sons_ambiente.wav", "sons_juntos.wav", "sons.wav", "mistura_sons.wav"):
+        (pasta / velho).unlink(missing_ok=True)
+    voz_lufs = medida_voz["lufs"] if medida_voz["lufs"] is not None else VOZ_LUFS
+    acao, fundo, arquivos = [], [], []
+    for cena, tp, fala in zip(cenas, tempos, falas):
+        inicio, fim = tp["inicio"], tp["inicio"] + tp["duracao"]
+        sons = cena.get("sons") or []
+        sem_palavra, momentos = [], set()
+        for som in sons:
+            if som["tipo"] == "ambiente":
+                dur = round(fim - inicio, 3)
+                nivel = _nivel_curto(som["arquivo"])
+                ganho = -30.0 if nivel is None else max(-50.0, min(20.0, voz_lufs - c["ambiente_lu_abaixo"] - nivel))
+                suave = min(0.3, dur / 3)
+                fundo.append((["-stream_loop", "-1", "-t", f"{dur:.3f}", "-i", str(som["arquivo"])],
+                              f"atrim=0:{dur:.3f},afade=t=in:d={suave:.3f},"
+                              f"afade=t=out:st={max(0.0, dur - suave):.3f}:d={suave:.3f},volume={ganho:.2f}dB,"
+                              f"adelay={round(inicio * 1000)}:all=1"))
+                arquivos.append(str(som["arquivo"]))
+                continue
+            t = _tempo_falado(cena, tp, fala, som.get("gatilhos"))
+            if t is None or t in momentos:  # dois sons na mesma palavra: o segundo vai para depois do corte
+                sem_palavra.append(som)
+            else:
+                momentos.add(t)
+                acao.append((t, fim, som["arquivo"]))
+        for k, som in enumerate(sem_palavra):  # sem a palavra falada: logo depois do corte, os outros espalhados
+            t = inicio + c["sonoplastia_depois_s"] + k * max(0.0, tp["duracao"] - 0.6) / max(1, len(sem_palavra))
+            acao.append((round(min(t, fim - 0.2), 3), fim, som["arquivo"]))  # cena tem ≥ 1,5 s: sempre cabe
+    if not acao and not fundo:
+        return None
+    info = {"quantidade": len(acao) + len(fundo), "sonoplastia": len(acao), "ambiente": len(fundo),
+            "arquivos": [str(a) for _, _, a in acao] + arquivos, "marcas_s": sorted(t for t, _, _ in acao)}
+    faixas = []
+    if acao:
+        itens = []
+        for t, fim, arquivo in acao:
+            dur = round(fim - t, 3)
+            nivel = _nivel_curto(arquivo)
+            ganho = -20.0 if nivel is None else max(-40.0, min(20.0, voz_lufs - c["sonoplastia_lu_abaixo"] - nivel))
+            itens.append((["-i", str(arquivo)],
+                          f"atrim=0:{dur:.3f},afade=t=out:st={max(0.0, dur - 0.2):.3f}:d=0.2,"
+                          f"volume={ganho:.2f}dB,adelay={round(t * 1000)}:all=1"))
+        _faixa_de(itens, total, pasta / "sons_acao.wav")
+        nivel = _abaixar_ate(pasta / "sons_acao.wav", medida_voz["lufs"], c["sonoplastia_lu_abaixo"], pasta)
+        info["sonoplastia_lufs"] = nivel
+        info["voz_menos_sonoplastia_lu"] = (None if nivel is None or medida_voz["lufs"] is None
+                                            else round(medida_voz["lufs"] - nivel, 1))
+        faixas.append(pasta / "sons_acao.wav")
+    if fundo:
+        _faixa_de(fundo, total, pasta / "sons_ambiente.wav")
+        nivel = _abaixar_ate(pasta / "sons_ambiente.wav", medida_voz["lufs"], c["ambiente_lu_abaixo"], pasta)
+        info["ambiente_lufs"] = nivel
+        info["voz_menos_ambiente_lu"] = (None if nivel is None or medida_voz["lufs"] is None
+                                         else round(medida_voz["lufs"] - nivel, 1))
+        faixas.append(pasta / "sons_ambiente.wav")
+    juntos = faixas[0]
+    if len(faixas) > 1:
+        juntos = pasta / "sons_juntos.wav"
+        _ff(["-i", str(faixas[0]), "-i", str(faixas[1]), "-filter_complex",
+             "[0:a][1:a]amix=inputs=2:normalize=0:duration=first[a]", "-map", "[a]", "-c:a", "pcm_f32le",
+             str(juntos)])
+    # abaixam um pouco quando a voz entra (só abaixa: os limites medidos acima continuam valendo)
+    if medida_voz["lufs"] is not None:
+        _ff(["-i", str(juntos), "-i", str(voz), "-filter_complex",
+             "[0:a][1:a]sidechaincompress=threshold=0.02:ratio=3:attack=15:release=300[s]",
+             "-map", "[s]", "-c:a", "pcm_f32le", str(pasta / "sons.wav")])
+    else:
+        shutil.copyfile(juntos, pasta / "sons.wav")
+    return info
 
 
 def _medir_voz(cena):
@@ -965,6 +1109,15 @@ def verificar_montagem(resultado, duracao_pedida=None, voz=None):
         medidas["voz_menos_efeitos_lu"] = dif
         if dif is not None and dif < EFEITO_LU_MINIMO:
             problemas.append(f"efeitos sonoros só {dif} LU abaixo da voz (mín. {EFEITO_LU_MINIMO:.0f})")
+    sons = resultado.get("sons")  # K49: sonoplastia e ambiente
+    if sons:
+        for chave, minimo, nome in (("voz_menos_sonoplastia_lu", PADROES["sonoplastia_lu_minimo"], "sonoplastia"),
+                                    ("voz_menos_ambiente_lu", PADROES["ambiente_lu_minimo"], "som de ambiente")):
+            dif = sons.get(chave)
+            if chave in sons:
+                medidas[chave] = dif
+            if dif is not None and dif < minimo:
+                problemas.append(f"{nome} só {dif} LU abaixo da voz (mín. {minimo:.0f})")
 
     for n, t in enumerate(resultado.get("textos_tela", []), 1):
         if len(t["linhas"]) > LIMITES_LEGENDA["linhas"]:

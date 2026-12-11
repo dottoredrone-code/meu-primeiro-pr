@@ -24,6 +24,10 @@ Caminhos relativos valem a partir da pasta do JSON.
 - `video` pode ser um vídeo ou uma imagem (vira cena parada).
 - `voz`, `narracao`, `texto_tela`, `efeito`, `trilha` e `bpm` são opcionais. `efeito` (por cena) é um som curto que toca
   no corte que abre a cena.
+- `sons` (por cena, opcional, K49): `[{"arquivo": "...", "tipo": "sonoplastia" ou "ambiente", "gatilhos": ["passos"]}]`.
+  A sonoplastia toca quando um gatilho é falado (precisa de `palavras`) ou 0,3 s depois do corte, 12 LU abaixo da voz
+  (mínimo 10); o ambiente fica em loop sob a cena inteira, 22 LU abaixo da voz (mínimo 18). Faixa `sons.wav`, que
+  abaixa um pouco quando a voz entra. O `produzir` preenche isso pelos "sons" do roteiro (`torralles_studio/sonoplastia.py`).
 - `palavras` (por cena, opcional): `[["palavra", início, fim], ...]` no tempo do arquivo de voz, como o Whisper
   devolve. Com elas, a legenda karaokê acende cada palavra quando ela é dita e o bloco começa na 1ª palavra (K41);
   sem elas, ou se a fala não bater com o texto, vale a estimativa pelo tamanho das palavras. O `produzir` preenche
@@ -49,7 +53,7 @@ A pasta `--trabalho` guarda clipes, `voz.wav`, `trilha.wav`, `legendas.ass` e `l
 
 ## Conferência automática
 `verificar_montagem()` mede o arquivo pronto: H.264 + AAC + yuv420p, resolução, duração ±10%, −14 LUFS ±1,
-pico ≤ −1 dBTP, legibilidade das legendas, área segura, trilha ≥ 10 LU e efeitos ≥ 14 LU abaixo da voz e sincronia (cada legenda
+pico ≤ −1 dBTP, legibilidade das legendas, área segura, trilha ≥ 10 LU, efeitos ≥ 14 LU, sonoplastia ≥ 10 LU e ambiente ≥ 18 LU abaixo da voz e sincronia (cada legenda
 começa até 0,3 s de uma entrada real de fala e nenhuma fica mais de 1 s na tela durante silêncio longo). A
 sincronia é medida já na montagem; sem essa medida e sem a faixa de voz, a conferência reprova. O comando sai
 com código 2 se algum eliminatório falhar.

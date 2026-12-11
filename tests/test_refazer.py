@@ -116,6 +116,10 @@ class TestPreparar(unittest.TestCase):
                                                  encoding="utf-8")
         self.assertEqual((opcoes_da_producao(self.pasta)["trilha"], opcoes_da_producao(self.pasta)["bpm"]),
                          (str(musica), 90))  # veio de --trilha: continua a mesma música
+        self.assertFalse(opcoes_da_producao(self.pasta)["sonoplastia_auto"])  # K49: pasta antiga não liga os sons
+        (self.pasta / "relatorio.json").write_text(json.dumps({"etapas": [], "sonoplastia": [{"cena": 1}]}),
+                                                   encoding="utf-8")
+        self.assertTrue(opcoes_da_producao(self.pasta)["sonoplastia_auto"])
         (self.pasta / "opcoes.json").write_text(json.dumps({"publicacao": True}), encoding="utf-8")
         self.assertEqual(opcoes_da_producao(self.pasta), {"publicacao": True})
 
@@ -192,9 +196,11 @@ class TestAtender(unittest.TestCase):
         with Banco(self.db) as b:
             b.registrar_revisao("cha", "cena_02", "alterar", "sem pessoas")
             b.registrar_revisao("cha", "video", "alterar", "geral")  # não é refeito aqui
+        (self.pasta / "opcoes.json").write_text(json.dumps({"sonoplastia_auto": True}), encoding="utf-8")
         rel, itens = atender(self.pasta, "cha", self.db, produzir=self.produzir)
         self.assertEqual(itens, ["cena_02"])
         c = self.chamadas[0]
+        self.assertTrue(c["sonoplastia_auto"])  # K49: refazer usa as mesmas opções
         self.assertEqual((c["tema"], c["duracao"], c["proporcao"], c["ajustes"]["cenas"]), ("chá verde", 8, "9:16", [2]))
         self.assertIsNotNone(rel["antigos"])
         with Banco(self.db) as b:
