@@ -191,7 +191,7 @@ pico_maximo_dbtp = -1
 ## 8. Custo da avaliação (estimativa)
 
 - Checagens automáticas: **grátis** (FFmpeg + Whisper local).
-- Juiz de texto: ~US$ 0,001 por roteiro com modelos baratos.
+- Juiz de texto: ~US$ 0,005 por roteiro com modelos baratos (DeepSeek no horário de pico; KR1 22/12/2026); Claude ~US$ 0,04.
 - Juízes de visão: ~US$ 0,002–0,01 por imagem ou cena (2 juízes, 1–4 quadros).
 - Para um vídeo de 6 cenas, a avaliação completa deve ficar **bem abaixo de US$ 0,10**, muito menos do que regerar uma cena de vídeo (~US$ 0,55). Por isso vale avaliar a imagem **antes** de transformá-la em vídeo.
 

@@ -10,8 +10,8 @@ usada pelo teto de US$ 1,50 por vídeo (D20). Confirmar sempre na página oficia
 | deepseek_chat | deepseek-flash (V4 Flash) | preço por horário desde ago/2026: fontes divergem; no pico até US$ 0,44 / 1,32 por 1M | **0,005** | 0,001 | média (fontes divergem) |
 | deepseek_reasoner | deepseek-v4-pro | pico US$ 1,32 / 3,96; fora do pico 0,66 / 1,98 por 1M | 0,014 (mantido; dá ~0,0125 no pico) | 0,014 | média |
 | gemini_flash / gemini_video | gemini-3.6-flash | 3.6/3.7/3.8 Flash em preço de lançamento (0,75 / 3,75) **até 31/12/2026**; a partir de 01/01/2027, 1,50 / 7,50 (3.8; o 3.6 não confirmado) | mantidos (já calculados a 1,50 / 7,50) | — | média |
-| gemini_voz | gemini-3.8-flash-tts | US$ 0,50 por 1M de texto + **9 por 1M de áudio** (25 tokens/s); **18** a partir de 01/01/2027 | **0,005** por cena | 0,01 | alta (página de preços do Google Cloud) |
-| claude | CLAUDE_MODEL (claude-sonnet-5-5) | Sonnet 5.5 e o novo **Sonnet 5.6**: US$ 2 / 10 por 1M; Haiku 5.5: 0,10 / 0,50 | 0,02 (mantido) | 0,02 | alta (referência oficial) |
+| gemini_voz | gemini-3.8-flash-tts | US$ 0,50 por 1M de texto + **9 por 1M de áudio** (25 tokens/s); **1,00 e 18** a partir de 01/01/2027 | **0,008** por cena (até 16 s) | 0,01 | alta (página de preços do Google Cloud) |
+| claude | CLAUDE_MODEL (claude-sonnet-5-5) | Sonnet 5.5 e o novo **Sonnet 5.6**: US$ 2 / 10 por 1M; Haiku 5.5: 0,10 / 0,50 | **0,04** (o raciocínio é cobrado como saída) | 0,02 | alta (referência oficial) |
 | openai_mini | gpt-5.4-mini | US$ 0,75 / 4,50 por 1M | 0,009 (mantido) | 0,009 | alta |
 | fal_flux | flux/schnell | US$ 0,003 por megapixel | 0,004 (mantido) | 0,004 | alta (página do fal) |
 | fal_wan | wan-25-preview | US$ 0,05 / 0,10 / 0,15 por s (480p / 720p / 1080p) | 0,10/s (mantido) | 0,10/s | alta |
@@ -20,6 +20,8 @@ usada pelo teto de US$ 1,50 por vídeo (D20). Confirmar sempre na página oficia
 **Mudanças que importam:**
 - **Gemini dobra de preço em 01/01/2027** (texto, vídeo e voz). Os custos do config já usam o preço cheio, então o
   teto de US$ 1,50 continua valendo; a conta real só fica mais perto da estimativa.
+- **Claude: o raciocínio é cobrado como resposta.** No Sonnet 5.6 ele não pode ser desligado; a estimativa
+  sobe para US$ 0,04 por chamada (com `esforco = "low"` no config, gasta menos).
 - **DeepSeek cobra por horário** desde agosto: o roteiro feito no horário de pico custa até ~4 vezes o de antes
   (ainda menos de 1 centavo por chamada).
 - **Claude:** os modelos atuais recusam `temperature` (erro 400). O provedor agora ignora `temperatura` do config

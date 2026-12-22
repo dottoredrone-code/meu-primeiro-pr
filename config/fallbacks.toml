@@ -59,7 +59,7 @@ timeout = 300
 [provedores.claude]
 visao = true  # aceita imagem: entra na cadeia juiz_imagem (K38)
 familia = "anthropic"  # juiz nunca é da mesma família de quem gerou
-custo_usd = 0.02  # KR1 22/12/2026: Sonnet 5.5 e 5.6 US$ 2/10 por 1M (~5k + 1k); Haiku 5.5 sai ~0,001
+custo_usd = 0.04  # KR1 22/12/2026: Sonnet 5.5 e 5.6 US$ 2/10 por 1M; ~5k entrada + 1k resposta + até 2k de raciocínio (cobrado como saída) ≈ 0,04; Haiku 5.5 sai ~0,002
 classe = "anthropic"
 modelo_env = "CLAUDE_MODEL"   # defina o modelo no .env
 chave_env = "ANTHROPIC_API_KEY"
@@ -183,7 +183,7 @@ chave_env = "OPENAI_API_KEY"
 [provedores.gemini_voz]
 # Voz do Gemini (TTS), mesma chave do texto. Modelo citado na doc do Google em 10/2026 — confirmar no teste real (KR1).
 familia = "google"
-custo_usd = 0.005  # KR1 22/12/2026: US$ 9 por 1M tokens de áudio (18 a partir de 01/01/2027), 25 tokens/s: cena de 10 s ≈ 0,0045
+custo_usd = 0.008  # KR1 22/12/2026: US$ 9 por 1M tokens de áudio (18 a partir de 01/01/2027), 25 tokens/s: cena de até 16 s (limite da régua) ≈ 0,0077
 classe = "gemini_voz"
 modelo = "gemini-3.8-flash-tts"
 voz = "Kore"
