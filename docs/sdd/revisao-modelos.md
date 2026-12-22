@@ -3,6 +3,45 @@
 Revisão mensal. Os preços entram em `config/fallbacks.toml` como **estimativa por chamada** (a favor do bolso),
 usada pelo teto de US$ 1,50 por vídeo (D20). Confirmar sempre na página oficial quando possível.
 
+## 22/12/2026 (feita da nuvem; preços oficiais do Google e da DeepSeek vistos por buscas e agregadores)
+
+| Provedor (config) | Modelo | Preço encontrado | Custo por chamada no config | Antes | Confiança |
+|---|---|---|---|---|---|
+| deepseek_chat | deepseek-flash (V4 Flash) | preço por horário desde ago/2026: fontes divergem; no pico até US$ 0,44 / 1,32 por 1M | **0,005** | 0,001 | média (fontes divergem) |
+| deepseek_reasoner | deepseek-v4-pro | pico US$ 1,32 / 3,96; fora do pico 0,66 / 1,98 por 1M | 0,014 (mantido; dá ~0,0125 no pico) | 0,014 | média |
+| gemini_flash / gemini_video | gemini-3.6-flash | 3.6/3.7/3.8 Flash em preço de lançamento (0,75 / 3,75) **até 31/12/2026**; a partir de 01/01/2027, 1,50 / 7,50 (3.8; o 3.6 não confirmado) | mantidos (já calculados a 1,50 / 7,50) | — | média |
+| gemini_voz | gemini-3.8-flash-tts | US$ 0,50 por 1M de texto + **9 por 1M de áudio** (25 tokens/s); **1,00 e 18** a partir de 01/01/2027 | **0,008** por cena (até 16 s) | 0,01 | alta (página de preços do Google Cloud) |
+| claude | CLAUDE_MODEL (claude-sonnet-5-5) | Sonnet 5.5 e o novo **Sonnet 5.6**: US$ 2 / 10 por 1M; Haiku 5.5: 0,10 / 0,50 | **0,04** (o raciocínio é cobrado como saída) | 0,02 | alta (referência oficial) |
+| openai_mini | gpt-5.4-mini | US$ 0,75 / 4,50 por 1M | 0,009 (mantido) | 0,009 | alta |
+| fal_flux | flux/schnell | US$ 0,003 por megapixel | 0,004 (mantido) | 0,004 | alta (página do fal) |
+| fal_wan | wan-25-preview | US$ 0,05 / 0,10 / 0,15 por s (480p / 720p / 1080p) | 0,10/s (mantido) | 0,10/s | alta |
+| cloudflare_flux | flux-1-schnell | 10.000 neurons grátis por dia (todos os modelos juntos); depois US$ 0,011 por 1.000 | cota de 10.000 (mantida) | — | alta (docs oficiais) |
+
+**Mudanças que importam:**
+- **Gemini dobra de preço em 01/01/2027** (texto, vídeo e voz). Os custos do config já usam o preço cheio, então o
+  teto de US$ 1,50 continua valendo; a conta real só fica mais perto da estimativa.
+- **Claude: o raciocínio é cobrado como resposta.** No Sonnet 5.6 ele não pode ser desligado; a estimativa
+  sobe para US$ 0,04 por chamada (com `esforco = "low"` no config, gasta menos).
+- **DeepSeek cobra por horário** desde agosto: o roteiro feito no horário de pico custa até ~4 vezes o de antes
+  (ainda menos de 1 centavo por chamada).
+- **Claude:** os modelos atuais recusam `temperature` (erro 400). O provedor agora ignora `temperatura` do config
+  para o Claude (para ficar mais barato, use `esforco`). Saiu o **Sonnet 5.6** pelo mesmo preço; para usar, troque
+  `CLAUDE_MODEL` no `.env` (nele o raciocínio não pode ser desligado e o esforço padrão é `medium`).
+
+**Para a próxima revisão (janeiro):** confirmar o preço do Gemini 3.6 Flash depois de 01/01/2027 e o horário de
+pico da DeepSeek na página oficial; testar o `gemini-3.8-flash` no lugar do 3.6.
+
+**Fontes:** [Gemini 3.8 Flash (Apidog)](https://apidog.com/blog/gemini-3-8-flash-pricing/) ·
+[Gemini 3.8 Flash (eesel)](https://eesel.ai/blog/gemini-3-8-flash-pricing) ·
+[Vertex AI pricing](https://cloud.google.com/vertex-ai/generative-ai/pricing) ·
+[Text-to-Speech pricing (Google Cloud)](https://cloud.google.com/text-to-speech/pricing) ·
+[DeepSeek Models & Pricing](https://api-docs.deepseek.com/quick_start/pricing) ·
+[DeepSeek preços por horário (InfoWorld)](https://www.infoworld.com/article/4209439/deepseek-raises-some-v4-prices-by-more-than-10x-as-ai-demand-strains-capacity.html) ·
+[GPT-5.4 mini (OpenAI)](https://developers.openai.com/api/docs/models/gpt-5.4-mini) ·
+[Wan 2.5 (fal)](https://fal.ai/models/fal-ai/wan-25-preview/image-to-video/llms.txt) ·
+[FLUX.1 schnell (fal)](https://fal.ai/models/fal-ai/flux-1/schnell/llms.txt) ·
+[Workers AI pricing (Cloudflare)](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
 ## 30/11/2026 — só o Kling (K61); a revisão mensal completa continua pendente
 
 | Provedor (config) | Modelo | Preço encontrado | Custo por chamada no config | Antes | Confiança |

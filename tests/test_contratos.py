@@ -87,7 +87,7 @@ class TestContratos(unittest.TestCase):
 class TestClaudeAtual(unittest.TestCase):
     """KR1 24/10/2026: modelos atuais pensam antes de responder; cortar ou recusar vira falha (vai para o próximo)."""
 
-    def chamar(self, resposta):
+    def chamar(self, resposta, cfg=None):
         from unittest import mock
 
         from torralles_studio.provedores import texto
@@ -98,7 +98,7 @@ class TestClaudeAtual(unittest.TestCase):
             enviados.append(corpo)
             return resposta
 
-        prov = texto.AnthropicTexto("claude", {"modelo": "claude-sonnet-5-5"})
+        prov = texto.AnthropicTexto("claude", {"modelo": "claude-sonnet-5-5", **(cfg or {})})
         with mock.patch.object(texto, "post_json", falso):
             return prov.executar("oi"), enviados
 
@@ -108,6 +108,13 @@ class TestClaudeAtual(unittest.TestCase):
         self.assertEqual(r, "olá")
         self.assertNotIn("temperature", enviados[0])
         self.assertGreaterEqual(enviados[0]["max_tokens"], 16000)
+
+    def test_temperatura_do_config_nao_vai_para_o_claude(self):  # KR1 22/12: a API recusa (400)
+        r, enviados = self.chamar({"stop_reason": "end_turn", "content": [{"type": "text", "text": "ok"}]},
+                                  {"temperatura": 0.2, "esforco": "low"})
+        self.assertEqual(r, "ok")
+        self.assertNotIn("temperature", enviados[0])
+        self.assertEqual(enviados[0]["output_config"], {"effort": "low"})
 
     def test_cortada_ou_recusada_e_erro(self):
         from torralles_studio.rede import ErroProvedor
