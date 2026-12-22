@@ -425,14 +425,75 @@ class Painel:
             raise ErroPainel(str(e), 429) from None
 
     # -- biblioteca e controle ------------------------------------------------
-    def biblioteca(self, busca=None, tipo=None, limite=60):
+    def biblioteca(self, busca=None, tipo=None, limite=60, *, acervo=None, clima=None, energia=None, duracao=None):
+        """Mídia da biblioteca. Com filtros do acervo (K48: tipo do acervo, clima, energia, duração), usa a mesma
+        busca dos agentes; a busca por texto continua valendo (palavras do nome, título, autor, fonte)."""
+        from .acervo import CLIMAS, NIVEIS_ENERGIA, TIPOS_ACERVO, buscar as buscar_acervo
+
         tipo = tipo if tipo in ("imagem", "video", "audio") else None
         busca = (busca or "").strip()[:100] or None
+        acervo = acervo if acervo in TIPOS_ACERVO else None
+        clima = clima if clima in CLIMAS else None
+        energia = energia if energia in NIVEIS_ENERGIA else None
+        try:
+            duracao = float(duracao) if duracao not in (None, "") else None
+        except (TypeError, ValueError):
+            duracao = None
+        if duracao is not None and not (0 < duracao <= 3600):
+            duracao = None
+        limite = max(1, min(int(limite), 200))
         with self._banco() as banco:
             bib = self._biblioteca(banco)
-            ativos = bib.buscar(tipo=tipo, texto=busca, limite=max(1, min(int(limite), 200)))
+            if acervo or clima or energia or duracao:
+                ativos = buscar_acervo(bib, tipo=acervo, clima=clima, energia=energia, duracao=duracao, limite=1000)
+                if tipo:
+                    ativos = [a for a in ativos if a["tipo"] == tipo]
+                if busca:
+                    texto = busca.lower()
+                    ativos = [a for a in ativos if texto in " ".join(
+                        str(a.get(k) or "") for k in ("titulo", "autor", "fonte")).lower()
+                        or texto in ",".join(a.get("tags") or [])]
+                ativos = ativos[:limite]
+            else:
+                ativos = bib.buscar(tipo=tipo, texto=busca, limite=limite)
         campos = ("hash", "tipo", "titulo", "fonte", "autor", "licenca", "link", "tags", "provedor", "criado_em")
-        return [{**{k: a.get(k) for k in campos}, "link": link_seguro(a.get("link"))} for a in ativos]
+        saida = []
+        for a in ativos:
+            tags = a.get("tags") or []
+            m = a.get("medidas") or {}
+            saida.append({**{k: a.get(k) for k in campos}, "link": link_seguro(a.get("link")),
+                          "acervo": next((t[5:] for t in tags if t.startswith("tipo-")), None),
+                          "clima": next((t[6:] for t in tags if t.startswith("clima-")), None),
+                          "energia": next((t[8:] for t in tags if t.startswith("energia-")), None),
+                          "duracao_s": m.get("duracao_s"), "bpm": m.get("bpm")})
+        return saida
+
+    def corrigir_midia(self, digest, dados):
+        """K48: troca o clima ou a energia de um item do acervo (só a etiqueta; as medidas não mudam)."""
+        from .acervo import CLIMAS, NIVEIS_ENERGIA
+
+        if not HASH.fullmatch(str(digest)):
+            raise ErroPainel("mídia inválida", 404)
+        if not isinstance(dados, dict) or set(dados) - {"clima", "energia"} or not dados:
+            raise ErroPainel("mande só 'clima' ou 'energia'")
+        clima, energia = dados.get("clima"), dados.get("energia")
+        if "clima" in dados and clima not in (*CLIMAS, ""):
+            raise ErroPainel(f"clima inválido (use: {', '.join(CLIMAS)})")
+        if "energia" in dados and energia not in NIVEIS_ENERGIA:
+            raise ErroPainel(f"energia inválida (use: {', '.join(NIVEIS_ENERGIA)})")
+        with self._banco() as banco:
+            bib = self._biblioteca(banco)
+            ativo = bib.obter(digest)
+            if not ativo or not any(t.startswith("tipo-") for t in ativo["tags"]):
+                raise ErroPainel("item do acervo não encontrado", 404)
+            if "clima" in dados:
+                trilha = "tipo-trilha" in ativo["tags"]  # a trilha também é achada pelo clima solto (trilha.py)
+                bib.trocar_etiquetas(digest, lambda t: t.startswith("clima-") or (trilha and t in CLIMAS),
+                                     [f"clima-{clima}", *([clima] if trilha else [])] if clima else [])
+            if "energia" in dados:
+                bib.trocar_etiquetas(digest, lambda t: t.startswith("energia-"), [f"energia-{energia}"])
+            tags = bib.obter(digest)["tags"]
+        return {"ok": True, "tags": tags}
 
     def perfis(self):
         """(lista de {id, nome}, erros). Perfil quebrado não derruba o painel."""

@@ -14,6 +14,7 @@ Só biblioteca padrão + FFmpeg.
 
 import array
 import math
+import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -306,3 +307,136 @@ def resumo(ativo, tipo=None, clima=None):
         "fonte": ativo["fonte"], "autor": ativo.get("autor"), "link": ativo.get("link"), "etiquetas": tags,
     }
 
+
+
+# ------------------------------------------------------------------ busca e uso pelos agentes (K48, spec 23)
+
+LIMITE_AGENTES = 50
+_HASH_CURTO = re.compile(r"^[0-9a-f]{12,64}$")
+
+
+def buscar_para_agentes(biblioteca, filtros=None, perfil=None):
+    """Lista de resumos (JSON) para agentes: mesmos filtros do `acervo buscar`. ErroAcervo se algum for inválido.
+
+    filtros: {"tipo", "clima", "energia", "duracao", "orientacao", "palavras", "loop", "limite"} (todos opcionais).
+    """
+    f = dict(filtros or {})
+    desconhecidos = set(f) - {"tipo", "clima", "energia", "duracao", "orientacao", "palavras", "loop", "limite"}
+    if desconhecidos:
+        raise ErroAcervo(f"filtro desconhecido: {', '.join(sorted(desconhecidos))}")
+    duracao = f.get("duracao")
+    if duracao is not None:
+        if isinstance(duracao, bool) or not isinstance(duracao, (int, float, str)):
+            raise ErroAcervo("duração precisa ser um número de segundos")
+        try:
+            duracao = float(duracao)
+        except ValueError:
+            raise ErroAcervo("duração precisa ser um número de segundos") from None
+        if not (0 < duracao <= 3600) or math.isnan(duracao):
+            raise ErroAcervo("duração precisa ficar entre 0 e 3600 segundos")
+    palavras = f.get("palavras") or []
+    if isinstance(palavras, str):
+        palavras = [palavras]
+    if not isinstance(palavras, list) or not all(isinstance(p, str) for p in palavras) or len(palavras) > 10:
+        raise ErroAcervo("palavras precisa ser uma lista de até 10 textos")
+    loop = f.get("loop")
+    if loop is not None and not isinstance(loop, bool):
+        raise ErroAcervo("loop precisa ser verdadeiro ou falso")
+    limite = f.get("limite", 10)
+    if isinstance(limite, bool) or not isinstance(limite, int):
+        raise ErroAcervo("o limite precisa ser um número inteiro")
+    limite = min(int(limite), LIMITE_AGENTES)
+    for chave in ("tipo", "clima", "energia", "orientacao"):
+        if f.get(chave) is not None and not isinstance(f[chave], str):
+            raise ErroAcervo(f"{chave} precisa ser um texto")
+    achados = buscar(biblioteca, tipo=f.get("tipo") or None, clima=f.get("clima") or None,
+                     energia=f.get("energia") or None, duracao=duracao, orientacao=f.get("orientacao") or None,
+                     palavras=[p[:40] for p in palavras], loop=True if loop else None, perfil=perfil, limite=limite)
+    return [dict(resumo(a, f.get("tipo") or None, f.get("clima") or None), arquivo=str(biblioteca.caminho(a)))
+            for a in achados]
+
+
+def achar_por_hash(biblioteca, inicio, perfil=None):
+    """Ativo visível pelo hash inteiro ou pelos 12+ primeiros caracteres. ErroAcervo se faltar ou for ambíguo."""
+    inicio = str(inicio or "").strip().lower()
+    if not _HASH_CURTO.fullmatch(inicio):
+        raise ErroAcervo("hash inválido: use o hash inteiro ou os 12 primeiros caracteres")
+    hashes = [l["hash"] for l in biblioteca.con.execute(
+        "SELECT hash FROM ativos WHERE substr(hash, 1, ?) = ? ORDER BY hash LIMIT 6", (len(inicio), inicio))]
+    visiveis = [a for a in (biblioteca.obter(h, perfil) for h in hashes) if a]
+    if not visiveis:
+        raise ErroAcervo("nenhum item do acervo com esse hash (ou sem licença aceita)")
+    if len(visiveis) > 1:
+        lista = ", ".join(f"{a['hash'][:16]} ({_limpo(a.get('titulo')) or '?'})" for a in visiveis[:5])
+        raise ErroAcervo(f"mais de um item começa com esse hash: {lista}. Use mais caracteres")
+    return visiveis[0]
+
+
+def linha_credito(ativo):
+    """Uma linha de crédito para creditos.txt (D18): título, autor, licença, fonte, link e se é obrigatório."""
+    from .biblioteca import LICENCAS
+
+    regras = LICENCAS.get(ativo["licenca"], {})
+    partes = [_limpo(ativo.get("titulo")) or Path(ativo["caminho"]).stem]
+    if ativo.get("autor"):
+        partes.append(f"por {_limpo(ativo['autor'])}")
+    partes += [regras.get("nome", ativo["licenca"]), _limpo(ativo.get("fonte")) or "fonte?"]
+    if ativo.get("link"):
+        partes.append(_limpo(ativo["link"]))
+    partes.append("crédito obrigatório" if regras.get("credito") else "crédito opcional")
+    return " — ".join(partes)
+
+
+def _nome_legivel(ativo, origem):
+    base = _etiqueta(ativo.get("titulo") or "")[:60].strip("-") or ativo["hash"][:12]
+    return base + origem.suffix.lower()
+
+
+def usar(biblioteca, inicio_hash, para, perfil=None):
+    """Copia um item do acervo para a pasta `para` e anota o crédito em <para>/creditos.txt (K48).
+
+    Devolve {"arquivo", "copiado", "credito", "hash", "licenca"}. Nunca sobrescreve outro arquivo; recusa pasta
+    dentro do próprio acervo ou que seja um arquivo.
+    """
+    from .biblioteca import _hash
+
+    ativo = achar_por_hash(biblioteca, inicio_hash, perfil)
+    origem = biblioteca.caminho(ativo)
+    if not origem.is_file():
+        raise ErroAcervo("o arquivo deste item sumiu do acervo")
+    destino = Path(para)
+    if destino.exists() and not destino.is_dir():
+        raise ErroAcervo(f"o destino não é uma pasta: {destino}")
+    raiz = Path(biblioteca.raiz).resolve()
+    proibidas = [raiz, raiz.parent] if raiz.parent.name == "dados" else [raiz]
+    alvo_resolvido = destino.resolve()
+    for p in proibidas:
+        try:
+            alvo_resolvido.relative_to(p)
+        except ValueError:
+            continue
+        raise ErroAcervo("o destino não pode ficar dentro do acervo (dados/)")
+    destino.mkdir(parents=True, exist_ok=True)
+    creditos = destino / "creditos.txt"
+    if creditos.is_symlink() or (creditos.exists() and not creditos.is_file()):
+        raise ErroAcervo("creditos.txt da pasta não é um arquivo comum")
+    # lido antes de copiar: arquivo nunca fica sem crédito (texto em outra codificação não impede)
+    atuais = creditos.read_text(encoding="utf-8", errors="replace").splitlines() if creditos.is_file() else []
+    nome = _nome_legivel(ativo, origem)
+    arquivo, n, copiado = destino / nome, 1, False
+    while arquivo.exists():
+        if arquivo.is_file() and not arquivo.is_symlink() and _hash(arquivo) == ativo["hash"]:
+            break  # o mesmo arquivo já está lá
+        n += 1
+        arquivo = destino / f"{Path(nome).stem}_{n}{Path(nome).suffix}"
+    else:
+        temporario = arquivo.with_name(arquivo.name + ".parcial")
+        shutil.copyfile(origem, temporario)
+        temporario.replace(arquivo)
+        copiado = True
+    credito = f"{arquivo.name}: {linha_credito(ativo)}"
+    if credito not in atuais:
+        with open(creditos, "a", encoding="utf-8") as f:
+            f.write(credito + "\n")
+    return {"arquivo": str(arquivo), "copiado": copiado, "credito": credito, "hash": ativo["hash"],
+            "licenca": ativo["licenca"]}

@@ -2,12 +2,13 @@
 
 - HTTP (Torralles Ops): POST /v1/pecas → {"job_id", "status", "estimativa_custo_usd"} (202);
   GET /v1/pecas/{job_id} → status e resultado; GET /v1/saude;
-  POST /v1/pecas/{job_id}/aprovar e /cancelar (aprovação humana e cancelamento).
+  POST /v1/pecas/{job_id}/aprovar e /cancelar (aprovação humana e cancelamento);
+  GET /v1/midia?tipo=trilha&clima=calmo… → itens do acervo local com caminho e licença (K48, só leitura).
   Painel no navegador (K43, spec 15): GET / abre /painel/; a API do painel fica em /painel/api/.
   Escuta só em 127.0.0.1 por padrão. Com a variável TORRALLES_STUDIO_TOKEN definida, todo pedido precisa do
   cabeçalho "Authorization: Bearer <token>" (obrigatório se escutar fora do próprio PC).
-- MCP por stdio (Hermes e agentes): ferramentas produzir_peca, consultar_peca, aprovar_peca e cancelar_peca
-  (JSON-RPC 2.0, uma mensagem por linha).
+- MCP por stdio (Hermes e agentes): ferramentas produzir_peca, consultar_peca, aprovar_peca, cancelar_peca e
+  buscar_midia (JSON-RPC 2.0, uma mensagem por linha).
 """
 
 import hmac
@@ -18,6 +19,7 @@ import secrets
 import socket
 import sys
 import threading
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -52,6 +54,7 @@ _ROTA_REVISAO = re.compile(r"^/painel/api/projetos/([a-z0-9][a-z0-9_-]{0,79})/re
 _ROTA_REFAZER = re.compile(r"^/painel/api/projetos/([a-z0-9][a-z0-9_-]{0,79})/refazer$")
 _ROTA_ARQUIVO = re.compile(r"^/painel/arquivo/([a-z0-9][a-z0-9_-]{0,79})/([A-Za-z0-9_.-]{1,40})$")
 _ROTA_MIDIA = re.compile(r"^/painel/midia/([0-9a-f]{64})$")
+_ROTA_CORRIGIR = re.compile(r"^/painel/api/biblioteca/([0-9a-f]{64})/etiquetas$")
 _RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
 ERROS_DE_JSON = (UnicodeDecodeError, json.JSONDecodeError, RecursionError)  # JSON muito aninhado estoura a pilha
 
@@ -63,6 +66,52 @@ def _acao(servico, job_id, acao):
     except TransicaoInvalida as e:
         return 409, {"erro": str(e)}
     return (200, r) if r else (404, {"erro": "pedido não encontrado"})
+
+
+@contextmanager
+def _acervo_do_config(config):
+    from .config import carregar_banco, carregar_biblioteca
+
+    with carregar_banco(config) as banco:
+        yield carregar_biblioteca(config, banco=banco)
+
+
+def buscar_midia(servico, filtros):
+    """(código, corpo) da busca no acervo local para agentes (K48): {"itens": [...]} ou {"erro"}. Só leitura."""
+    from .acervo import ErroAcervo, buscar_para_agentes
+
+    if not isinstance(filtros, dict):
+        return 400, {"erro": "os filtros precisam ser um objeto"}
+    abrir = getattr(servico, "abrir_acervo", None) or (lambda: _acervo_do_config(getattr(servico, "config", None)))
+    try:
+        with abrir() as bib:
+            return 200, {"itens": buscar_para_agentes(bib, filtros)}
+    except ErroAcervo as e:
+        return 400, {"erro": str(e)}
+
+
+def _filtros_da_consulta(consulta):
+    """Filtros do GET /v1/midia: um valor por chave (palavra pode repetir)."""
+    try:
+        q = parse_qs(consulta, max_num_fields=30)
+    except ValueError:
+        return None  # consulta grande demais: a rota responde 400
+    filtros = {}
+    for chave in ("tipo", "clima", "energia", "orientacao"):
+        if q.get(chave):
+            filtros[chave] = q[chave][0][:40]
+    if q.get("palavra"):
+        filtros["palavras"] = [p[:40] for p in q["palavra"]]  # mais de 10: recusa, como no MCP
+    if q.get("duracao"):
+        filtros["duracao"] = q["duracao"][0][:20]
+    if q.get("loop"):
+        filtros["loop"] = q["loop"][0].lower() in ("1", "true", "sim")
+    if q.get("limite"):
+        try:
+            filtros["limite"] = int(q["limite"][0][:4])
+        except ValueError:
+            filtros["limite"] = "x"  # a busca recusa com a mensagem de sempre
+    return filtros
 
 
 def _manipulador(servico, token, so_local, painel=None):
@@ -239,8 +288,10 @@ def _manipulador(servico, token, so_local, painel=None):
                     self._responder(200, {"projetos": painel.projetos()})
                 elif rota == "/painel/api/biblioteca":
                     q = parse_qs(consulta)
-                    self._responder(200, {"ativos": painel.biblioteca((q.get("busca") or [""])[0],
-                                                                       (q.get("tipo") or [""])[0])})
+                    um = lambda k: (q.get(k) or [""])[0][:100]
+                    self._responder(200, {"ativos": painel.biblioteca(um("busca"), um("tipo"), acervo=um("acervo"),
+                                                                       clima=um("clima"), energia=um("energia"),
+                                                                       duracao=um("duracao"))})
                 elif m := _ROTA_PROJETO.fullmatch(rota):
                     self._responder(200, painel.projeto(m.group(1)))
                 elif m := _ROTA_ARQUIVO.fullmatch(rota):
@@ -290,6 +341,9 @@ def _manipulador(servico, token, so_local, painel=None):
                 m = _ROTA_REFAZER.fullmatch(rota)
                 if m:
                     return self._responder(202, painel.refazer(m.group(1), dados))
+                m = _ROTA_CORRIGIR.fullmatch(rota)
+                if m:
+                    return self._responder(200, painel.corrigir_midia(m.group(1), dados))
                 return self._responder(404, {"erro": "rota não encontrada"})
             except ErroPainel as e:
                 return self._responder(e.codigo, {"erro": str(e)})
@@ -322,6 +376,14 @@ def _manipulador(servico, token, so_local, painel=None):
                 return self._responder(*barrado)
             if self.path == "/v1/saude":
                 return self._responder(200, {"ok": True})
+            if partes.path == "/v1/midia":
+                try:
+                    filtros = _filtros_da_consulta(partes.query)
+                    if filtros is None:
+                        return self._responder(400, {"erro": "filtros demais na consulta"})
+                    return self._responder(*buscar_midia(servico, filtros))
+                except Exception as e:  # nunca derruba a conexão sem resposta
+                    return self._responder(500, {"erro": mascarar(f"{type(e).__name__}: {e}")[:300]})
             m = _ROTA_PECA.fullmatch(self.path)
             if not m:
                 return self._responder(404, {"erro": "rota não encontrada"})
@@ -385,6 +447,21 @@ FERRAMENTAS = [
     {"name": "aprovar_peca",
      "description": "Aprovação humana de uma peça em 'aguardando_aprovacao' (passa a 'concluido').",
      "inputSchema": {"type": "object", "properties": {"job_id": {"type": "string"}}, "required": ["job_id"]}},
+    {"name": "buscar_midia",
+     "description": "Busca no acervo local de mídia do Studio (trilhas, efeitos, sonoplastias, ambientes, imagens "
+                    "e vídeos, todos com licença conferida). Devolve caminho, medidas, licença e crédito de cada "
+                    "item, os melhores primeiro. Só leitura: para copiar com o crédito, use "
+                    "'python -m torralles_studio acervo usar <hash> --para <pasta>'.",
+     "inputSchema": {"type": "object", "properties": {
+         "tipo": {"type": "string", "enum": ["trilha", "efeito", "sonoplastia", "ambiente", "imagem", "video"]},
+         "clima": {"type": "string", "enum": ["calmo", "alegre", "epico", "tenso", "inspirador", "curioso",
+                                              "reflexivo"]},
+         "energia": {"type": "string", "enum": ["baixa", "media", "alta"]},
+         "duracao": {"type": "number", "description": "segundos que o item precisa cobrir (ou chegar perto)"},
+         "orientacao": {"type": "string", "enum": ["vertical", "horizontal", "quadrado"]},
+         "palavras": {"type": "array", "items": {"type": "string"}, "description": "palavras do nome"},
+         "loop": {"type": "boolean", "description": "só os que fazem loop"},
+         "limite": {"type": "integer", "minimum": 1, "maximum": 50}}}},
     {"name": "cancelar_peca",
      "description": "Cancela um pedido na fila, em produção ou aguardando aprovação (não é produzido nem gravado).",
      "inputSchema": {"type": "object", "properties": {"job_id": {"type": "string"}}, "required": ["job_id"]}},
@@ -422,6 +499,9 @@ def responder_mcp(servico, mensagem):
             elif nome == "consultar_peca":
                 corpo = servico.consultar(str(args.get("job_id", "")))
                 corpo, erro = (corpo, False) if corpo else ({"erro": "pedido não encontrado"}, True)
+            elif nome == "buscar_midia":
+                codigo, corpo = buscar_midia(servico, args)
+                erro = codigo != 200
             elif nome in ("aprovar_peca", "cancelar_peca"):
                 codigo, corpo = _acao(servico, str(args.get("job_id", "")), nome.split("_")[0])
                 erro = codigo != 200

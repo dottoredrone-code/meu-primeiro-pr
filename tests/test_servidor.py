@@ -329,7 +329,7 @@ class TestMCP(unittest.TestCase):
             respostas = [json.loads(l) for l in saida.getvalue().splitlines()]
             self.assertEqual([r.get("id") for r in respostas], [1, 2, 3, None])  # notificação não tem resposta
             self.assertEqual(respostas[0]["result"]["protocolVersion"], "2025-06-18")
-            self.assertEqual({t["name"] for t in respostas[1]["result"]["tools"]}, {"produzir_peca", "consultar_peca", "aprovar_peca", "cancelar_peca"})
+            self.assertEqual({t["name"] for t in respostas[1]["result"]["tools"]}, {"produzir_peca", "consultar_peca", "aprovar_peca", "cancelar_peca", "buscar_midia"})
             job = json.loads(respostas[2]["result"]["content"][0]["text"])["job_id"]
             consulta = responder_mcp(servico, {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
                                                "params": {"name": "consultar_peca", "arguments": {"job_id": job}}})

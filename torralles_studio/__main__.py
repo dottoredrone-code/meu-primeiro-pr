@@ -176,13 +176,31 @@ def comando_importar_acervo(args):
 
 
 def comando_acervo(args):
-    """Busca no acervo para agentes e pessoas (K47; --json para agentes)."""
+    """Busca no acervo para agentes e pessoas (K47; --json para agentes) e cópia com crédito (`usar`, K48)."""
     import json as _json
 
-    from .acervo import ErroAcervo, buscar, resumo
+    from .acervo import ErroAcervo, buscar, resumo, usar
     from .config import carregar_biblioteca
 
     bib = carregar_biblioteca(args.config)
+    if args.acao == "usar":
+        if not args.hash or not args.para:
+            print("✗ use: acervo usar <hash> --para <pasta>", file=sys.stderr)
+            return 1
+        try:
+            r = usar(bib, args.hash, args.para)
+        except (ErroAcervo, OSError) as e:
+            print(f"✗ {e}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(_json.dumps(r, ensure_ascii=False, indent=2))
+        else:
+            print(f"✓ {'copiado' if r['copiado'] else 'já estava lá'}: {r['arquivo']}")
+            print(f"  crédito em {Path(r['arquivo']).parent / 'creditos.txt'}: {r['credito']}")
+        return 0
+    if args.hash or args.para:
+        print("✗ hash e --para são só do 'acervo usar'", file=sys.stderr)
+        return 1
     try:
         achados = buscar(bib, tipo=args.tipo, clima=args.clima, energia=args.energia, duracao=args.duracao,
                          orientacao=args.orientacao, palavras=args.palavra or (),
@@ -967,8 +985,10 @@ def main(argv=None):
     s.add_argument("--link", help="página da licença ou da fonte (http/https)")
     s.add_argument("--autor", help="autor (obrigatório em CC BY)")
     s.add_argument("--arquivo-licenca", help="texto da licença da fonte, para guardar uma cópia (D18)")
-    s = sub.add_parser("acervo", help="busca no acervo por tipo, clima, energia e duração (K47)")
-    s.add_argument("acao", choices=["buscar"])
+    s = sub.add_parser("acervo", help="busca no acervo (K47) e copia um item com o crédito (usar, K48)")
+    s.add_argument("acao", choices=["buscar", "usar"])
+    s.add_argument("hash", nargs="?", help="usar: hash do item (inteiro ou os 12 primeiros caracteres)")
+    s.add_argument("--para", help="usar: pasta do projeto (ex.: motion/remotion/public/sons)")
     s.add_argument("--tipo", choices=["trilha", "efeito", "sonoplastia", "ambiente", "imagem", "video"])
     s.add_argument("--clima", choices=["calmo", "alegre", "epico", "tenso", "inspirador", "curioso", "reflexivo"])
     s.add_argument("--energia", choices=["baixa", "media", "alta"])

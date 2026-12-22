@@ -238,6 +238,23 @@ class Biblioteca:
             self.con.execute("UPDATE ativo_perfil SET tags = ? WHERE hash = ? AND perfil = ?",
                              (self._tags_texto(novas), digest, dono))
 
+    def trocar_etiquetas(self, digest, tirar, por=()):
+        """Troca etiquetas em todas as procedências do ativo (K48: corrigir clima ou energia no painel).
+
+        Vale para todos os perfis de propósito: as etiquetas visíveis são a união das procedências, e trocar só uma
+        deixaria dois climas no item.
+
+        tirar(etiqueta) → True para as que saem; `por` entram no lugar. KeyError se o ativo não existir.
+        """
+        linhas = self.con.execute("SELECT perfil, tags FROM ativo_perfil WHERE hash = ?", (digest,)).fetchall()
+        if not linhas:
+            raise KeyError(digest)
+        with self.con:
+            for l in linhas:
+                novas = sorted({t for t in l["tags"].split(",") if t and not tirar(t)} | set(_etiquetas(por)))
+                self.con.execute("UPDATE ativo_perfil SET tags = ? WHERE hash = ? AND perfil = ?",
+                                 (self._tags_texto(novas), digest, l["perfil"]))
+
     # -- consulta -------------------------------------------------------------
     def _linhas_visiveis(self, digest, perfil):
         sql = (f"SELECT l.*, a.id, a.tipo, a.caminho, a.medidas_json FROM ativo_perfil l JOIN ativos a ON a.hash = l.hash "

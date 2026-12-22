@@ -444,42 +444,94 @@ async function telaNovo() {
 }
 
 // ---------------------------------------------------------------- biblioteca
+const CLIMAS = ["calmo", "alegre", "epico", "tenso", "inspirador", "curioso", "reflexivo"];
+const ENERGIAS = ["baixa", "media", "alta"];
+const TIPOS_ACERVO = [["trilha", "Trilhas"], ["efeito", "Efeitos de corte"], ["sonoplastia", "Sons de ação"],
+  ["ambiente", "Sons de fundo"], ["imagem", "Imagens do acervo"], ["video", "Vídeos do acervo"]];
+
+const ROTULOS = { epico: "épico", media: "média" };
+
+function seletor(rotulo, valores, vazio) {
+  return el("select", { "aria-label": rotulo }, el("option", { value: "", texto: vazio }),
+    valores.map(v => Array.isArray(v) ? el("option", { value: v[0], texto: v[1] }) : el("option", { value: v, texto: ROTULOS[v] || v })));
+}
+
 async function telaBiblioteca() {
   marcarMenu("biblioteca");
   const busca = el("input", { type: "search", placeholder: "Buscar por título, autor, fonte ou prompt", "aria-label": "Buscar" });
   const tipo = el("select", { "aria-label": "Tipo" }, el("option", { value: "", texto: "Todos os tipos" }),
     el("option", { value: "imagem", texto: "Imagens" }), el("option", { value: "video", texto: "Vídeos" }),
     el("option", { value: "audio", texto: "Sons e músicas" }));
+  const acervo = seletor("Tipo do acervo", TIPOS_ACERVO, "Todo o acervo");
+  const clima = seletor("Clima", CLIMAS, "Qualquer clima");
+  const energia = seletor("Energia", ENERGIAS, "Qualquer energia");
+  const duracao = el("input", { type: "number", min: "1", max: "3600", step: "1", placeholder: "Duração (s)", "aria-label": "Duração em segundos" });
   const grade = el("div", { classe: "grade" });
   const carregar = async () => {
     try {
-      const q = new URLSearchParams({ busca: busca.value, tipo: tipo.value });
+      const q = new URLSearchParams({ busca: busca.value, tipo: tipo.value, acervo: acervo.value, clima: clima.value,
+        energia: energia.value, duracao: duracao.value });
       const { ativos } = await api("/painel/api/biblioteca?" + q);
-      grade.replaceChildren(...(ativos.length ? ativos.map(cartaoAtivo) : [el("p", { classe: "vazio", texto: "Nada encontrado." })]));
+      grade.replaceChildren(...(ativos.length ? ativos.map(a => cartaoAtivo(a, carregar)) : [el("p", { classe: "vazio", texto: "Nada encontrado." })]));
     } catch (e) { falha(e); }
   };
   let espera;
-  busca.addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(carregar, 300); });
-  tipo.addEventListener("change", carregar);
+  const depois = () => { clearTimeout(espera); espera = setTimeout(carregar, 300); };
+  busca.addEventListener("input", depois);
+  duracao.addEventListener("input", depois);
+  for (const s of [tipo, acervo, clima, energia]) s.addEventListener("change", carregar);
   trocar(el("h1", { texto: "Biblioteca" }),
     el("p", { classe: "meta", texto: "Toda mídia guardada tem fonte e licença. As de licença CC-BY vão nos créditos." }),
-    el("div", { classe: "duas" }, busca, tipo), el("div", { style: null }, el("br")), grade);
+    el("div", { classe: "duas" }, busca, tipo),
+    el("div", { classe: "filtros" }, acervo, clima, energia, duracao), el("div", { style: null }, el("br")), grade);
   await carregar();
 }
 
-function cartaoAtivo(a) {
+function medidasAtivo(a) {
+  const partes = [];
+  if (a.acervo) partes.push(a.acervo);
+  if (a.clima) partes.push("clima " + a.clima);
+  if (a.energia) partes.push("energia " + a.energia);
+  if (typeof a.duracao_s === "number") partes.push(a.duracao_s.toFixed(1).replace(".", ",") + " s");
+  if (typeof a.bpm === "number" && a.bpm > 0) partes.push(Math.round(a.bpm) + " BPM");
+  return partes.join(" · ");
+}
+
+function corretor(a, recarregar) {
+  if (!a.acervo) return null;
+  const clima = seletor("Corrigir clima", CLIMAS, "sem clima");
+  clima.value = a.clima || "";
+  const energia = seletor("Corrigir energia", ENERGIAS, "energia?");
+  energia.value = a.energia || "";
+  const salvar = async (dados) => {
+    try {
+      await enviar("/painel/api/biblioteca/" + a.hash + "/etiquetas", dados);
+      avisar("Etiqueta corrigida.");
+      await recarregar();
+    } catch (e) { if (e.message !== "precisa do token") avisar(e.message, true); }
+  };
+  clima.addEventListener("change", () => salvar({ clima: clima.value }));
+  energia.addEventListener("change", () => { if (energia.value) salvar({ energia: energia.value }); });
+  return el("details", { classe: "pequeno" }, el("summary", { texto: "Corrigir clima ou energia" }),
+    el("div", { classe: "filtros" }, clima, energia));
+}
+
+function cartaoAtivo(a, recarregar) {
   const src = "/painel/midia/" + a.hash;
   const midia = a.tipo === "imagem" ? el("img", { src, alt: a.titulo || "", loading: "lazy" })
     : a.tipo === "video" ? el("video", { src, controls: true, preload: "none", muted: true })
       : el("audio", { src, controls: true, preload: "none" });
+  const medidas = medidasAtivo(a);
   return el("div", { classe: "cartao projeto-cartao" },
     el("div", { classe: "miniatura" }, midia),
     el("div", { classe: "corpo" },
       el("span", { classe: "titulo", texto: a.titulo || "Sem título" }),
       el("span", { classe: "meta", texto: [a.fonte, a.autor ? "por " + a.autor : null].filter(Boolean).join(" · ") }),
+      medidas ? el("span", { classe: "meta pequeno", texto: medidas }) : null,
       el("div", { classe: "linha" }, el("span", { classe: "selo", texto: a.licenca || "?" }),
         linkSeguro(a.link) ? el("a", { classe: "pequeno", href: linkSeguro(a.link), target: "_blank", rel: "noopener noreferrer", texto: "origem" }) : null),
-      a.tags && a.tags.length ? el("span", { classe: "meta pequeno", texto: a.tags.join(", ") }) : null));
+      a.tags && a.tags.length ? el("span", { classe: "meta pequeno", texto: a.tags.join(", ") }) : null,
+      recarregar ? corretor(a, recarregar) : null));
 }
 
 // ---------------------------------------------------------------- controle
