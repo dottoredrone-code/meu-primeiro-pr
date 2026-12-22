@@ -41,7 +41,7 @@ tamanho_maximo_download_mb = 300
 
 [provedores.deepseek_chat]
 familia = "deepseek"  # juiz nunca é da mesma família de quem gerou
-custo_usd = 0.001  # KR1 24/10/2026: V4 Flash US$ 0,14/0,28 por 1M tokens
+custo_usd = 0.005  # KR1 22/12/2026: preço por horário desde ago/2026; no pico até US$ 0,44/1,32 por 1M (~5k + 1,5k ≈ 0,004)
 classe = "openai_compat"
 base_url = "https://api.deepseek.com"
 modelo = "deepseek-flash"   # V4.1-Flash; "deepseek-chat" foi aposentado em 24/07/2026
@@ -49,7 +49,7 @@ chave_env = "DEEPSEEK_API_KEY"
 
 [provedores.deepseek_reasoner]
 familia = "deepseek"  # juiz nunca é da mesma família de quem gerou
-custo_usd = 0.014  # KR1 24/10/2026: V4 Pro US$ 1,74/3,48 por 1M tokens (~5k entrada + 1,5k saída ≈ 0,0139)
+custo_usd = 0.014  # KR1 22/12/2026: V4 Pro no pico US$ 1,32/3,96 por 1M (~5k + 1,5k ≈ 0,0125); antes 1,74/3,48
 classe = "openai_compat"
 base_url = "https://api.deepseek.com"
 modelo = "deepseek-v4-pro"  # "deepseek-reasoner" foi aposentado; se indisponível, a cadeia segue
@@ -59,7 +59,7 @@ timeout = 300
 [provedores.claude]
 visao = true  # aceita imagem: entra na cadeia juiz_imagem (K38)
 familia = "anthropic"  # juiz nunca é da mesma família de quem gerou
-custo_usd = 0.02  # KR1 24/10/2026: Sonnet 5.5 US$ 2/10 por 1M (~5k + 1k); Haiku 5.5 sai ~0,001
+custo_usd = 0.02  # KR1 22/12/2026: Sonnet 5.5 e 5.6 US$ 2/10 por 1M (~5k + 1k); Haiku 5.5 sai ~0,001
 classe = "anthropic"
 modelo_env = "CLAUDE_MODEL"   # defina o modelo no .env
 chave_env = "ANTHROPIC_API_KEY"
@@ -183,7 +183,7 @@ chave_env = "OPENAI_API_KEY"
 [provedores.gemini_voz]
 # Voz do Gemini (TTS), mesma chave do texto. Modelo citado na doc do Google em 10/2026 — confirmar no teste real (KR1).
 familia = "google"
-custo_usd = 0.01  # estimativa por cena curta (revisar no KR1)
+custo_usd = 0.005  # KR1 22/12/2026: US$ 9 por 1M tokens de áudio (18 a partir de 01/01/2027), 25 tokens/s: cena de 10 s ≈ 0,0045
 classe = "gemini_voz"
 modelo = "gemini-3.8-flash-tts"
 voz = "Kore"

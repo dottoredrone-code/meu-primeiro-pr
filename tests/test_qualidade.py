@@ -312,7 +312,8 @@ class TestAuditoriaTemperatura(unittest.TestCase):  # item 6
         from torralles_studio.provedores import texto
 
         self.assertEqual(self.corpo(texto.OpenAICompatTexto, {"temperatura": 0.2})["temperature"], 0.2)
-        self.assertEqual(self.corpo(texto.AnthropicTexto, {"temperatura": 0.2})["temperature"], 0.2)
+        # KR1 22/12/2026: o Claude atual recusa temperature (400); o provedor ignora o campo
+        self.assertNotIn("temperature", self.corpo(texto.AnthropicTexto, {"temperatura": 0.2}))
         self.assertEqual(self.corpo(texto.GeminiTexto, {"temperatura": 0})["generationConfig"], {"temperature": 0})
         for classe in (texto.OpenAICompatTexto, texto.AnthropicTexto, texto.GeminiTexto):
             corpo = self.corpo(classe, {})

@@ -115,8 +115,8 @@ class AnthropicTexto(Provedor):
         }
         if sistema:
             corpo["system"] = sistema
-        if (temp := _temperatura(self.cfg)) is not None:  # a API da Anthropic aceita de 0 a 1
-            corpo["temperature"] = min(temp, 1)
+        # KR1 22/12/2026: os modelos atuais do Claude recusam temperature/top_p/top_k (erro 400); `temperatura` no
+        # config é ignorada aqui (vale para os outros provedores). Para respostas mais curtas e baratas: `esforco`.
         if self.cfg.get("esforco"):  # low | medium | high (opcional; menos esforço = mais barato e rápido)
             corpo["output_config"] = {"effort": self.cfg["esforco"]}
         r = post_json(
