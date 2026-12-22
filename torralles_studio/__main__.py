@@ -131,11 +131,13 @@ def comando_importar_acervo(args):
     if len(problemas) > 5:
         print(f"  … e mais {len(problemas) - 5} arquivos com problema", file=sys.stderr)
     if not importados:
-        motivo = "nada entrou" if problemas else f"nenhum arquivo de {args.tipo} em {args.pasta}"
+        tipo = "" if args.tipo == "auto" else f" de {args.tipo}"
+        motivo = "nada entrou" if problemas else f"nenhum arquivo{tipo} em {args.pasta}"
         print(f"✗ {motivo}", file=sys.stderr)
         return 1
     novos = sum(1 for a in importados if not a.get("duplicado"))
-    print(f"✓ {len(importados)} itens de {args.tipo} no acervo ({novos} novos, {len(importados) - novos} já estavam)")
+    rotulo = "itens" if args.tipo == "auto" else f"itens de {args.tipo}"
+    print(f"✓ {len(importados)} {rotulo} no acervo ({novos} novos, {len(importados) - novos} já estavam)")
     for a in importados[:20]:
         m = a["medidas"]
         clima = next((t[6:] for t in a["tags"] if t.startswith("clima-")), "sem clima")
