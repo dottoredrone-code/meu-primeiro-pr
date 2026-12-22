@@ -60,9 +60,11 @@ Para refazer do zero, apague a pasta do tema.
 Efeitos sonoros nos cortes (grátis): ponha uma pasta de sons com licença comercial no acervo uma vez, por exemplo
 os da Pixabay que vêm com a skill media-use do HyperFrames:
 ```powershell
-python -m torralles_studio importar-sons "$env:USERPROFILE\.claude\skills\media-use\audio\assets\sfx" --licenca pixabay --fonte Pixabay --link https://pixabay.com/service/license-summary/
+python -m torralles_studio importar-acervo "$env:USERPROFILE\.claude\skills\media-use\audio\assets\sfx" --tipo efeito --licenca pixabay --fonte Pixabay --link https://pixabay.com/service/license-summary/
 ```
-Depois disso o `produzir` põe um som em cada corte (`--sem-efeitos` desliga).
+Depois disso o `produzir` põe um som em cada corte (`--sem-efeitos` desliga). Se você já tinha importado com o
+`importar-sons` antigo, rode uma vez `python -m torralles_studio acervo atualizar`. Para ter sons sem baixar nada,
+rode `python -m torralles_studio gerar-sons`. O guia completo do acervo está em `docs/acervo.md`.
 
 ## 2c. Vídeos de referência (K12)
 ```bash

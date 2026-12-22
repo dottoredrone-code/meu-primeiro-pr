@@ -1,6 +1,6 @@
 # Kanban — Torralles Studio
 
-> Atualizado em 21/11/2026. Cada cartão aponta para a spec que o define (`docs/sdd/`).
+> Atualizado em 22/12/2026. Cada cartão aponta para a spec que o define (`docs/sdd/`).
 > Fluxo de cada cartão: **Backlog → Especificado → Em andamento → Em verificação → Pronto**.
 
 ## Regras do quadro
@@ -15,6 +15,7 @@
 ## ✅ Pronto
 | ID | Cartão | Spec |
 |---|---|---|
+| K65 | Acervo pronto para o K50 (22/12): efeitos dos cortes pela família do som no nome (`whoosh-6316.mp3` toca), `importar-sons` virou atalho do acervo, `acervo atualizar` mede os itens antigos, trilha do acervo pelas medidas e pelo tema (sem voz, sem repetir entre temas), refazer nunca volta a trilha recusada, `importar-acervo --tipo auto` pela subpasta, busca em português (`chuva` acha `rain`), `acervo faltando`, `gerar-sons` (13 sons do FFmpeg, licença própria) e `acervo abastecer` (Openverse CC0/CC BY, sem Jamendo, D29); custo US$ 0; verificado por agente | [24](docs/sdd/24-acervo-pronto-k50.md) · D29 |
 | K48 | Busca no acervo para os agentes (22/12): `acervo usar <hash> --para <pasta>` copia com nome legível, sem sobrescrever, e anota o crédito em `creditos.txt`; MCP `buscar_midia` e `GET /v1/midia` (só leitura); Biblioteca do painel com filtros de acervo, clima, energia e duração e correção de clima e energia; `docs/acervo.md`. Teste real com o Remotion depende de sons no acervo (K50); verificado por agente | [23](docs/sdd/23-busca-acervo-agentes.md) |
 | K49 | Sonoplastia e ambiente pelos "sons" do roteiro (11/12): tradução em `config/sons.toml`, busca no acervo local (`sonoplastia.py`), som de ação no tempo da palavra falada ou logo após o corte (12 LU abaixo da voz), ambiente em loop sob a cena (22 LU), faixa `sons.wav` (também no CapCut), créditos, `sons_faltando` no relatório e `--sem-sonoplastia`; custo US$ 0. Teste real depende de sons no acervo (K50); verificado por agente | [22](docs/sdd/22-sonoplastia.md) |
 | K44 | Refazer pelo painel só o item com alteração pedida (09/12): cena (correção no prompt, sem cache), voz (fala nova entre aspas ou outra voz), trilha (outra do mesmo clima), capa (título ou cena) e post; antigos em `antigos/`, mesmas opções da produção (`opcoes.json`), nunca pede o clipe pago; botão **Refazer agora** com estimativa e comando `refazer`. Teste real: cena 2 do chá verde refeita e remontada (US$ 0,00). Pedidos da fila ficam para depois; verificado por agente | [21](docs/sdd/21-refazer-item.md) |
@@ -31,7 +32,7 @@
 | K37 | Sites grátis no navegador do Claude: skill `midia-navegador`, `pedidos-navegador`, `importar-midia` (tipo pelos bytes, tamanho antes de abrir, só a pasta do pedido, licença do config), fila `[sites.*]` com 9 sites (hoje entra só o Adobe Firefly) — teste real pendente (logins do Diego) | [14](docs/sdd/14-fila-gratuita-midia.md) · D24 |
 | K38 | Juiz de visão nas imagens (`[avaliacao.imagem]`, cadeia `juiz_imagem`, família diferente de quem gerou); reprovada, refaz uma vez com a correção e fica a melhor; sem juiz, fica "revisar" — teste real pendente (chave com visão) | [03](docs/sdd/03-parametros-avaliacao.md) · [14](docs/sdd/14-fila-gratuita-midia.md) |
 | K39 | Transcrição grátis no PC (faster-whisper, modelo small) antes do Gemini: conferência da narração, percepção e tempo de cada palavra; conferência local não entra no orçamento; áudio lido pelo FFmpeg do Studio (D25) | D25 |
-| K47 | Acervo medido e etiquetado (`acervo.py`): `importar-acervo <pasta> --tipo trilha|efeito|sonoplastia|ambiente|imagem|video` confere a licença, mede com o FFmpeg (duração, energia, BPM, loop, tamanho e orientação; guardado em `ativos.medidas_json`), etiqueta tipo, clima (do `--clima`, da pasta ou do nome), energia e orientação, e anota a licença da fonte em `licencas/`; `acervo buscar` (com `--json` para agentes) ordena pela duração pedida; trilhas importadas já servem ao `produzir`. Verificado por agente e corrigido. O `importar-sons` virar atalho fica para o K49 | [16](docs/sdd/16-acervo-midia.md) |
+| K47 | Acervo medido e etiquetado (`acervo.py`): `importar-acervo <pasta> --tipo trilha|efeito|sonoplastia|ambiente|imagem|video` confere a licença, mede com o FFmpeg (duração, energia, BPM, loop, tamanho e orientação; guardado em `ativos.medidas_json`), etiqueta tipo, clima (do `--clima`, da pasta ou do nome), energia e orientação, e anota a licença da fonte em `licencas/`; `acervo buscar` (com `--json` para agentes) ordena pela duração pedida; trilhas importadas já servem ao `produzir`. Verificado por agente e corrigido. O `importar-sons` virou atalho no K65 | [16](docs/sdd/16-acervo-midia.md) |
 | K46 | Skills de motion graphics só no Studio (`.claude/skills`, nível do projeto): motion-design (LottieFiles `2e1f3c0`, MIT), 8 do GSAP (`aed9cfd`, MIT), 13 do Remotion (`6f55706`) e 6 do HyperFrames (v0.9.69 `3229c3a`, Apache-2.0); projetos de teste em `motion/` (Remotion 4.0.545 e HyperFrames 0.9.69, versões exatas); teste de 10 s em 1080x1920 renderizado nos dois. Ficam fora do Git: `node_modules/`, `.hyperframes/`, `.claude/fontes-motion/` e os vídeos (`saidas/`) | D27 |
 | K43 | Painel do Studio no navegador (`python -m torralles_studio servidor` → `http://127.0.0.1:8765/`): projetos e pedidos, vídeo, cenas (imagem, trecho, fala, fonte e licença), capa, post, créditos e régua; aprovar ou pedir alteração com comentário por item (tabela `revisoes`); pedido novo; biblioteca; controle (provedores, cotas, fila, gasto). Só biblioteca padrão, sem CDN, CSP só `'self'`, arquivos por lista fechada, token por cookie HttpOnly. Refazer sozinho o item com alteração pedida fica para a etapa 2 (K44) | [15](docs/sdd/15-painel.md) |
 | K42 | Voz Kokoro-82M em português no PC, grátis, última reserva da cadeia de voz (pf_dora e pm_alex com 0% de erro na frase de lh/nh/rr); roda em processo separado porque o fonemizador é GPL-3 (D26); conferência da voz aceita hífen junto ou separado | D26 |
@@ -76,7 +77,7 @@
 ## 🛠️ Em andamento
 | ID | Cartão | Spec |
 |---|---|---|
-| K32 | Primeiro vídeo real ponta a ponta: comando `produzir` (pesquisa → roteiro com juiz → imagem, voz e cena → montagem, com retomada; foto gratuita com licença quando a IA de imagem falha). Rodou no PC em 21/10: "não ficou tão ruim, faltam animações e efeitos". Feito depois: legenda palavra por palavra, título animado, transição pelo clima, movimento com aceleração suave e efeitos por clima. Falta: trilha e efeitos sonoros (K21) e sua aprovação | D19 |
+| K32 | Primeiro vídeo real ponta a ponta: comando `produzir` (pesquisa → roteiro com juiz → imagem, voz e cena → montagem, com retomada; foto gratuita com licença quando a IA de imagem falha). Rodou no PC em 21/10: "não ficou tão ruim, faltam animações e efeitos". Feito depois: legenda palavra por palavra, título animado, transição pelo clima, movimento com aceleração suave, efeitos por clima, trilha (K21), sonoplastia (K49) e acervo (K65). Falta: sua aprovação do vídeo completo | D19 |
 
 ## 📋 Especificado (pronto para começar)
 
@@ -114,7 +115,6 @@ K07–K10 prontos em 16/10/2026. Falta só o K06 (roda no PC, com a chave do Gem
 ### Camada 6 — Validação
 | ID | Cartão | Spec | Depende de | Critérios de aceite |
 |---|---|---|---|---|
-| K32 | Primeiro vídeo real ponta a ponta, **aprovado por você** | D19 | K22 · K09 | Você aprova o vídeo completo |
 
 ### Camada 8 — Painel (spec 15)
 | ID | Cartão | Spec | Depende de | Aceite |
@@ -124,7 +124,9 @@ K07–K10 prontos em 16/10/2026. Falta só o K06 (roda no PC, com a chave do Gem
 ### Camada 9 — Acervo de mídia para os agentes (spec 16, aprovada pelo Diego em 21/11/2026)
 | ID | Cartão | Spec | Depende de | Aceite |
 |---|---|---|---|---|
-| K50 | Primeiro acervo com o Diego (~20 trilhas, ~40 efeitos, ~20 sonoplastias e ambientes) | [16](docs/sdd/16-acervo-midia.md) | K47 · termos conferidos | `acervo` lista itens com licença e medidas |
+| K50 | Primeiro acervo com o Diego (~20 trilhas, ~40 efeitos, ~20 sonoplastias e ambientes): 10 trilhas já baixadas em `dados/acervo-entrada`; um comando importa tudo (`docs/acervo.md`) | [16](docs/sdd/16-acervo-midia.md) · [24](docs/sdd/24-acervo-pronto-k50.md) | K47 · K65 | `acervo` lista itens com licença e medidas |
+| K66 | Sons por IA no PC (Stable Audio Open Small, efeitos e ambientes de até 11 s) em processo separado | [24](docs/sdd/24-acervo-pronto-k50.md) · D29 | K65 · registro na Stability e termos no Hugging Face (Diego) · **ok para instalar** | Gera e importa com a licença certa, sem mexer no núcleo |
+| K67 | Pacote Sonniss GDC (licença lida em 22/12: comercial, sem crédito, sem redistribuir nem treinar IA) | [24](docs/sdd/24-acervo-pronto-k50.md) · D29 | K65 · **ok para baixar ~7,5 GB** | Efeitos e ambientes importados com a licença `sonniss` |
 
 ### Camada 7 — Fila gratuita de imagem e vídeo (D24)
 ✅ K34–K38 prontos em 17/11/2026 (verificados por agentes independentes). Testes reais dependem do Diego (veja

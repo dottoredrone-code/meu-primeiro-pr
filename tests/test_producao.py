@@ -203,7 +203,7 @@ class TestProduzirVideo(unittest.TestCase):
             bib = Biblioteca(Path(d) / "bib", banco)
             musica = Path(d) / "m.mp3"
             _ff("-f", "lavfi", "-i", "aevalsrc='0.5*sin(2*PI*220*t)*exp(-10*mod(t,0.5))':s=22050:d=12", str(musica))
-            bib.adicionar(musica, "cc-by", "Openverse (jamendo)", autor="Bia Música", link="https://exemplo.org/m",
+            bib.adicionar(musica, "cc-by", "Openverse (wikimedia)", autor="Bia Música", link="https://exemplo.org/m",
                           tags=["trilha", "curioso"], titulo="Curious loop")
             rel = produzir_video(rt, loop, "chá verde", Path(d) / "v", duracao=8, biblioteca=bib,
                                  cfg_montagem={"preset": "ultrafast"})

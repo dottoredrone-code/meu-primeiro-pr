@@ -88,8 +88,8 @@ class TestComFFmpeg(unittest.TestCase):
             medir_ritmo(quase)
 
     def test_trilha_do_acervo_que_sumiu_busca_outra(self):  # verificador K21
-        candidatos = [{"url": "https://x.storage.jamendo.com/a", "licenca": "cc-by", "autor": "Ana",
-                       "titulo": "Calm ambient instrumental", "fonte": "Openverse (jamendo)", "duracao": 60}]
+        candidatos = [{"url": "https://upload.wikimedia.org/a", "licenca": "cc-by", "autor": "Ana",
+                       "titulo": "Calm ambient instrumental", "fonte": "Openverse (wikimedia)", "duracao": 60}]
         musica = _musica(self.d / "a.mp3", 80)
         rt = Roteador({"openverse_midia": Midia(candidatos)}, {"midia_trilha": ["openverse_midia"]},
                       dormir=lambda s: None)
@@ -103,15 +103,15 @@ class TestComFFmpeg(unittest.TestCase):
             self.assertTrue(Path(t["arquivo"]).is_file())
 
     def test_escolhe_instrumental_guarda_com_credito_e_depois_usa_o_acervo(self):
-        arquivos = {"https://x.storage.jamendo.com/a": _musica(self.d / "a.mp3", 120),
-                    "https://x.storage.jamendo.com/b": _musica(self.d / "b.mp3", 70)}
+        arquivos = {"https://upload.wikimedia.org/a": _musica(self.d / "a.mp3", 120),
+                    "https://upload.wikimedia.org/b": _musica(self.d / "b.mp3", 70)}
         candidatos = [
-            {"url": "https://x.storage.jamendo.com/v", "licenca": "cc-by", "autor": "Cantor", "titulo": "Sunny song",
-             "tags": ["vocals"], "fonte": "Openverse (jamendo)"},
-            {"url": "https://x.storage.jamendo.com/b", "licenca": "cc-by", "autor": "Bia", "titulo": "Slow piano",
-             "tags": ["instrumental"], "fonte": "Openverse (jamendo)", "duracao": 60},
-            {"url": "https://x.storage.jamendo.com/a", "licenca": "cc-by", "autor": "Ana",
-             "titulo": "Happy upbeat instrumental", "tags": ["instrumental"], "fonte": "Openverse (jamendo)",
+            {"url": "https://upload.wikimedia.org/v", "licenca": "cc-by", "autor": "Cantor", "titulo": "Sunny song",
+             "tags": ["vocals"], "fonte": "Openverse (wikimedia)"},
+            {"url": "https://upload.wikimedia.org/b", "licenca": "cc-by", "autor": "Bia", "titulo": "Slow piano",
+             "tags": ["instrumental"], "fonte": "Openverse (wikimedia)", "duracao": 60},
+            {"url": "https://upload.wikimedia.org/a", "licenca": "cc-by", "autor": "Ana",
+             "titulo": "Happy upbeat instrumental", "tags": ["instrumental"], "fonte": "Openverse (wikimedia)",
              "duracao": 60},
         ]
         midia = Midia(candidatos)
@@ -140,8 +140,8 @@ class TestComFFmpeg(unittest.TestCase):
                 return self.candidatos
 
         arquivo = _musica(self.d / "a.mp3", 100)
-        midia = Exigente([{"url": "https://x.storage.jamendo.com/a", "licenca": "cc0", "titulo": "Playful loop",
-                           "fonte": "Openverse (jamendo)", "duracao": 60}])
+        midia = Exigente([{"url": "https://upload.wikimedia.org/a", "licenca": "cc0", "titulo": "Playful loop",
+                           "fonte": "Openverse (wikimedia)", "duracao": 60}])
         rt = Roteador({"openverse_midia": midia}, {"midia_trilha": ["openverse_midia"]}, dormir=lambda s: None)
         with Banco(self.d / "b.db") as banco:
             t = escolher_trilha(rt, Biblioteca(self.d / "bib", banco), {"cenas": [{"clima": "curioso"}]}, 30,
@@ -167,7 +167,7 @@ class TestComFFmpeg(unittest.TestCase):
         self.assertIn("504", str(erro.exception))
 
     def test_so_musica_com_voz_nao_serve(self):
-        midia = Midia([{"url": "https://x.storage.jamendo.com/v", "licenca": "cc-by", "autor": "C",
+        midia = Midia([{"url": "https://upload.wikimedia.org/v", "licenca": "cc-by", "autor": "C",
                         "titulo": "Love song", "fonte": "Openverse"}])
         rt = Roteador({"openverse_midia": midia}, {"midia_trilha": ["openverse_midia"]}, dormir=lambda s: None)
         with Banco(self.d / "b.db") as banco, self.assertRaises(SemTrilha):

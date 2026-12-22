@@ -126,6 +126,20 @@ def _trilha_recusada(pasta):
     return None
 
 
+def _trilhas_recusadas(pasta):
+    """Todas as trilhas já trocadas nesta pasta (a atual e as de antigos/): o refazer nunca volta a uma (K65)."""
+    hashes = []
+    candidatos = [pasta / "trilha.json"]
+    if (pasta / "antigos").is_dir():
+        candidatos += sorted((pasta / "antigos").glob("*/trilha*.json"))
+    for arq in candidatos:
+        dados = _ler_json(arq)
+        h = (dados.get("ativo") or {}).get("hash") if isinstance(dados, dict) else None
+        if isinstance(h, str) and h not in hashes:
+            hashes.append(h)
+    return hashes
+
+
 def preparar(pasta, pedidos):
     """Guarda os arquivos antigos e grava as correções. pedidos: [(item, comentario)].
 
@@ -194,7 +208,8 @@ def preparar(pasta, pedidos):
             for nome in (f"voz_{n:02d}.mp3", f"voz_{n:02d}.palavras.json"):
                 g.guardar(nome)
         elif tipo == "trilha":
-            ajustes["trilha_evitar"].append(_trilha_recusada(pasta))
+            novas = [h for h in _trilhas_recusadas(pasta) if h not in ajustes["trilha_evitar"]]
+            ajustes["trilha_evitar"].extend(novas)
             g.guardar("trilha.json")
         elif tipo == "capa":
             capa = _ler_json(pasta / "capa.json")

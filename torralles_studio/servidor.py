@@ -460,7 +460,7 @@ FERRAMENTAS = [
          "duracao": {"type": "number", "description": "segundos que o item precisa cobrir (ou chegar perto)"},
          "orientacao": {"type": "string", "enum": ["vertical", "horizontal", "quadrado"]},
          "palavras": {"type": "array", "items": {"type": "string"}, "description": "palavras do nome"},
-         "loop": {"type": "boolean", "description": "só os que fazem loop"},
+         "loop": {"type": "boolean", "description": "true: só os que fazem loop; false: tira os loops"},
          "limite": {"type": "integer", "minimum": 1, "maximum": 50}}}},
     {"name": "cancelar_peca",
      "description": "Cancela um pedido na fila, em produção ou aguardando aprovação (não é produzido nem gravado).",

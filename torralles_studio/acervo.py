@@ -13,6 +13,7 @@ Só biblioteca padrão + FFmpeg.
 """
 
 import array
+import json
 import math
 import re
 import shutil
@@ -218,8 +219,11 @@ def importar_pasta(biblioteca, pasta, tipo, licenca, fonte, *, clima=None, link=
 
     Devolve (importados, problemas). Licença recusada: nada entra (lança ErroLicenca antes de abrir a pasta).
     """
+    if tipo == "auto":
+        return _importar_por_subpasta(biblioteca, pasta, licenca, fonte, clima=clima, link=link, autor=autor,
+                                      perfil=perfil, arquivo_licenca=arquivo_licenca, medir_arquivo=medir_arquivo)
     if tipo not in TIPOS_ACERVO:
-        raise ErroAcervo(f"tipo {tipo!r} desconhecido (use: {', '.join(TIPOS_ACERVO)})")
+        raise ErroAcervo(f"tipo {tipo!r} desconhecido (use: {', '.join(TIPOS_ACERVO)} ou auto)")
     if clima is not None and clima not in CLIMAS:
         raise ErroAcervo(f"clima {clima!r} desconhecido (use: {', '.join(CLIMAS)})")
     conferir_licenca(licenca)
@@ -251,7 +255,59 @@ def importar_pasta(biblioteca, pasta, tipo, licenca, fonte, *, clima=None, link=
     return importados, problemas
 
 
+# Nome da subpasta → tipo do acervo (`--tipo auto`, K65): trilhas/, efeitos/, sonoplastia/, ambiente/...
+SUBPASTAS = {"trilha": "trilha", "trilhas": "trilha", "musica": "trilha", "musicas": "trilha",
+             "efeito": "efeito", "efeitos": "efeito", "sonoplastia": "sonoplastia", "sonoplastias": "sonoplastia",
+             "ambiente": "ambiente", "ambientes": "ambiente", "imagem": "imagem", "imagens": "imagem",
+             "video": "video", "videos": "video"}
+
+
+def _importar_por_subpasta(biblioteca, pasta, licenca, fonte, **opcoes):
+    """`--tipo auto`: cada subpasta de 1º nível com nome conhecido vira um tipo. Arquivos soltos na raiz ou em
+    pasta de nome desconhecido não entram (vão para os problemas). Devolve (importados, problemas)."""
+    conferir_licenca(licenca)
+    if opcoes.get("clima") is not None and opcoes["clima"] not in CLIMAS:
+        raise ErroAcervo(f"clima {opcoes['clima']!r} desconhecido (use: {', '.join(CLIMAS)})")
+    if opcoes.get("arquivo_licenca"):
+        _conferir_arquivo_licenca(opcoes["arquivo_licenca"])
+    pasta = Path(pasta)
+    if not pasta.is_dir():
+        raise FileNotFoundError(f"pasta não encontrada: {pasta}")
+    todos = {e for exts in TIPOS.values() for e in exts}
+    importados, problemas, achou = [], [], False
+    for item in sorted(pasta.iterdir()):
+        if item.is_file():
+            if item.suffix.lower() in todos:
+                problemas.append(f"{item.name}: fora de uma subpasta de tipo (trilhas, efeitos, sonoplastia, "
+                                 "ambiente, imagens, videos)")
+            continue
+        tipo = SUBPASTAS.get(_etiqueta(item.name))
+        if tipo is None:
+            if any(a.is_file() and a.suffix.lower() in todos for a in item.rglob("*")):
+                problemas.append(f"{item.name}/: pasta sem tipo conhecido (use trilhas, efeitos, sonoplastia, "
+                                 "ambiente, imagens ou videos)")
+            continue
+        achou = True
+        i, p = importar_pasta(biblioteca, item, tipo, licenca, fonte, **opcoes)
+        importados += i
+        problemas += [f"{item.name}/{x}" for x in p]
+    if not achou and not problemas:
+        problemas.append("nenhuma subpasta de tipo (trilhas, efeitos, sonoplastia, ambiente, imagens, videos)")
+    return importados, problemas
+
+
 # ------------------------------------------------------------------ busca
+
+def _grupos_de_palavras(palavras):
+    """Cada palavra pedida vira o conjunto de termos que valem por ela (português → inglês do config/sons.toml)."""
+    if not palavras:
+        return []
+    from .sonoplastia import carregar_termos, chaves
+
+    termos = carregar_termos()
+    partes = [parte for p in palavras for parte in _etiqueta(p).split("-") if parte]
+    return [chaves(parte, termos) for parte in dict.fromkeys(partes)]
+
 
 def buscar(biblioteca, *, tipo=None, clima=None, energia=None, duracao=None, orientacao=None, palavras=(),
            loop=None, perfil=None, limite=10):
@@ -275,10 +331,11 @@ def buscar(biblioteca, *, tipo=None, clima=None, energia=None, duracao=None, ori
         tags.append(f"orientacao-{orientacao}")
     if loop:
         tags.append("loop")
-    tags += [parte for p in palavras or () for parte in _etiqueta(p).split("-") if parte]
+    grupos = _grupos_de_palavras(palavras)  # "chuva" também acha "rain" (K65)
     base = TIPOS_ACERVO.get(tipo) if tipo else None
-    achados = [a for a in biblioteca.buscar(tags, tipo=base, perfil=perfil, limite=1000)
-               if any(t.startswith("tipo-") for t in a["tags"])]  # só o que entrou pelo acervo
+    achados = [a for a in biblioteca.buscar(tags, tipo=base, perfil=perfil, limite=5000)
+               if any(t.startswith("tipo-") for t in a["tags"])  # só o que entrou pelo acervo
+               and all(g & set(a["tags"]) for g in grupos)]
     if loop is False:
         achados = [a for a in achados if "loop" not in a["tags"]]
 
@@ -351,7 +408,7 @@ def buscar_para_agentes(biblioteca, filtros=None, perfil=None):
             raise ErroAcervo(f"{chave} precisa ser um texto")
     achados = buscar(biblioteca, tipo=f.get("tipo") or None, clima=f.get("clima") or None,
                      energia=f.get("energia") or None, duracao=duracao, orientacao=f.get("orientacao") or None,
-                     palavras=[p[:40] for p in palavras], loop=True if loop else None, perfil=perfil, limite=limite)
+                     palavras=[p[:40] for p in palavras], loop=loop, perfil=perfil, limite=limite)
     return [dict(resumo(a, f.get("tipo") or None, f.get("clima") or None), arquivo=str(biblioteca.caminho(a)))
             for a in achados]
 
@@ -440,3 +497,182 @@ def usar(biblioteca, inicio_hash, para, perfil=None):
             f.write(credito + "\n")
     return {"arquivo": str(arquivo), "copiado": copiado, "credito": credito, "hash": ativo["hash"],
             "licenca": ativo["licenca"]}
+
+
+# ------------------------------------------------------------------ itens antigos, lista de compras e abastecer (K65)
+
+def _sem_jamendo(ativo):
+    """Jamendo fora (D29): a API dele só é grátis para uso não comercial. O arquivo fica guardado, sem uso."""
+    texto = " ".join(str(ativo.get(c) or "") for c in ("fonte", "link", "provedor")).lower()
+    return "jamendo" not in texto
+
+
+def _palavras_do_titulo(titulo):
+    return [p for p in _etiqueta(titulo or "").split("-") if p and not p.isdigit()]
+
+
+def atualizar(biblioteca, *, medir_arquivo=medir):
+    """Mede e etiqueta o que entrou antes do acervo (K65): efeitos do `importar-sons` e trilhas baixadas.
+
+    Devolve {"atualizados": [ativos], "pulados": [(titulo, motivo)]}. Nada é baixado nem apagado.
+    """
+    linhas = biblioteca.con.execute(
+        "SELECT DISTINCT a.hash FROM ativos a JOIN ativo_perfil l ON l.hash = a.hash WHERE a.tipo = 'audio' "
+        "ORDER BY a.id").fetchall()
+    atualizados, pulados, fontes, sem_tipo = [], [], set(), 0
+    for linha in linhas:
+        digest = linha["hash"]
+        perfis = [l["perfil"] for l in biblioteca.con.execute(
+            "SELECT perfil FROM ativo_perfil WHERE hash = ? ORDER BY perfil", (digest,))]
+        for perfil in perfis:
+            ativo = biblioteca.obter(digest, perfil or None)
+            if not ativo or any(t.startswith("tipo-") for t in ativo["tags"]):
+                continue  # licença não aceita (invisível) ou já está no acervo
+            titulo = ativo.get("titulo") or digest[:12]
+            tipo = "efeito" if "efeito" in ativo["tags"] else "trilha" if "trilha" in ativo["tags"] else None
+            if tipo is None:  # áudio guardado por outro caminho (ex.: buscar_midia): fica como está
+                sem_tipo += 1
+                continue
+            if not _sem_jamendo(ativo):
+                pulados.append((titulo, "veio do Jamendo (uso comercial não liberado pela API; fica sem uso)"))
+                continue
+            arq = biblioteca.caminho(ativo)
+            try:
+                medidas = {**(ativo.get("medidas") or {}), **medir_arquivo(arq, tipo)}
+            except (OSError, ErroProvedor) as e:
+                pulados.append((titulo, f"arquivo ilegível: {e}"))
+                continue
+            clima = next((t for t in ativo["tags"] if t in CLIMAS), None)
+            palavras = _palavras_do_titulo(titulo)
+            tags, _ = etiquetas(Path(f"{'-'.join(palavras) or 'som'}.mp3"), Path("."), tipo, medidas, clima)
+            biblioteca.adicionar_tags(digest, tags, perfil=perfil or None)
+            biblioteca.gravar_medidas(digest, medidas)
+            fontes.add((ativo["licenca"], ativo.get("fonte") or "fonte", ativo.get("link")))
+            atualizados.append(biblioteca.obter(digest, perfil or None))
+    if sem_tipo:
+        pulados.append((f"{sem_tipo} outros áudios", "não são efeito nem trilha; ficam como estão"))
+    for licenca, fonte, link in sorted(fontes, key=lambda f: (f[0], f[1], f[2] or "")):
+        anotar_licenca(biblioteca, licenca, fonte, link=link)
+    return {"atualizados": atualizados, "pulados": pulados}
+
+
+def faltando(biblioteca, saidas="saidas", *, perfil=None):
+    """Lista de compras do K50: sons pedidos pelos roteiros sem arquivo (relatorio.json de cada vídeo em `saidas`),
+    climas sem trilha e quantos itens há de cada tipo."""
+    pedidos = {}
+    pasta = Path(saidas)
+    for rel in sorted(pasta.glob("*/relatorio.json")) if pasta.is_dir() else []:
+        try:
+            dados = json.loads(rel.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        lista = dados.get("sons_faltando") if isinstance(dados, dict) else None
+        for f in lista if isinstance(lista, list) else []:
+            som = str((f or {}).get("som") or "").strip().lower()[:80] if isinstance(f, dict) else ""
+            if som:
+                pedidos.setdefault(som, set()).add(rel.parent.name)
+    contagem = {t: len(buscar(biblioteca, tipo=t, perfil=perfil, limite=5000)) for t in TIPOS_ACERVO}
+    climas_sem_trilha = [c for c in CLIMAS if not buscar(biblioteca, tipo="trilha", clima=c, perfil=perfil, limite=1)]
+    sons = sorted(({"som": s, "videos": sorted(v)} for s, v in pedidos.items()),
+                  key=lambda x: (-len(x["videos"]), x["som"]))
+    return {"sons": sons, "climas_sem_trilha": climas_sem_trilha, "quantos": contagem}
+
+
+def importar_arquivo(biblioteca, arquivo, tipo, licenca, fonte, *, autor=None, link=None, titulo=None,
+                     palavras_extra=(), perfil=None, medir_arquivo=medir, provedor="acervo", anotar=True):
+    """Um arquivo com licença própria (abastecer, gerar-sons): medido, etiquetado e com a licença anotada."""
+    if tipo not in TIPOS_ACERVO:
+        raise ErroAcervo(f"tipo {tipo!r} desconhecido (use: {', '.join(TIPOS_ACERVO)})")
+    arquivo = Path(arquivo)
+    medidas = medir_arquivo(arquivo, tipo)
+    nome = "-".join(_palavras_do_titulo(titulo) + [p for e in palavras_extra for p in _palavras_do_titulo(e)])
+    tags, clima = etiquetas(Path(f"{nome or arquivo.stem}{arquivo.suffix}"), Path("."), tipo, medidas)
+    ativo = biblioteca.adicionar(arquivo, licenca, fonte, autor=autor, link=link, titulo=titulo or arquivo.stem,
+                                 tags=tags, perfil=perfil, provedor=provedor,
+                                 parametros={"tipo_acervo": tipo, "clima": clima})
+    medidas = {**(ativo.get("medidas") or {}), **medidas}
+    biblioteca.gravar_medidas(ativo["hash"], medidas)
+    if anotar:
+        anotar_licenca(biblioteca, licenca, fonte, link=link)
+    ativo["medidas"] = medidas
+    return ativo
+
+
+# Duração aceita por tipo ao abastecer (s): efeito curto para corte, sonoplastia curta, ambiente que dá loop.
+DURACAO_ABASTECER = {"efeito": (0.1, 3.0), "sonoplastia": (0.2, 10.0), "ambiente": (8.0, 180.0)}
+MAX_ABASTECER = 30  # arquivos por execução: poucos de cada vez, para respeitar o limite do Openverse
+
+
+def abastecer(roteador, biblioteca, tipo, palavras, *, quantos=2, perfil=None, baixar_arquivo=None,
+              aviso=None, medir_arquivo=medir):
+    """Busca no Openverse (Freesound e Wikimedia; sem Jamendo, D29) sons CC0 ou CC BY com autor e importa.
+
+    palavras: em português (traduzidas pelo config/sons.toml). Devolve (importados, problemas).
+    """
+    import tempfile
+
+    from .midia import _extensao, _parece_pagina, candidatos_aceitos
+    from .rede import baixar
+    from .roteador import TodosFalharam
+    from .sonoplastia import carregar_termos
+
+    if tipo not in DURACAO_ABASTECER:
+        raise ErroAcervo(f"abastecer serve para {', '.join(DURACAO_ABASTECER)} (trilhas: baixe à mão)")
+    if not 1 <= int(quantos) <= 5:
+        raise ErroAcervo("quantos precisa ficar entre 1 e 5")
+    baixar_arquivo = baixar_arquivo or baixar
+    avisar = aviso or (lambda texto: None)
+    termos = carregar_termos()
+    lo, hi = DURACAO_ABASTECER[tipo]
+    importados, problemas, baixados = [], [], 0
+    for palavra in dict.fromkeys(p.strip().lower() for p in palavras if p and p.strip()):
+        chave = _etiqueta(palavra)
+        traducao = (termos["termos"].get(chave) or [chave])[0].replace("-", " ")
+        avisar(f"  … {tipo}: buscando '{traducao}' ({palavra}) no Openverse")
+        try:
+            r = roteador.executar("acervo_abastecer", consulta=traducao, tipo="audio", max_resultados=12,
+                                  categoria="sound_effect", usar_cache=False)
+        except (TodosFalharam, KeyError) as e:
+            problemas.append(f"{palavra}: busca falhou ({e})")
+            continue
+        aceitos = [c for c in candidatos_aceitos(r.valor) if c["licenca"] in ("cc0", "cc-by")
+                   and "jamendo" not in str(c.get("fonte") or "").lower() + str(c.get("url") or "").lower()
+                   and (c.get("duracao") is None or lo <= c["duracao"] <= hi)]
+        entrou = 0
+        with tempfile.TemporaryDirectory() as pasta:
+            for i, c in enumerate(aceitos):
+                if entrou >= int(quantos) or baixados >= MAX_ABASTECER:
+                    break
+                extensao = _extensao(c["url"], "audio")
+                if extensao is None:
+                    problemas.append(f"{palavra}: {c.get('titulo')}: o link não é de um arquivo de áudio")
+                    continue
+                try:
+                    dados = baixar_arquivo(c["url"])
+                except (ErroProvedor, ValueError) as e:
+                    problemas.append(f"{palavra}: {c.get('titulo')}: {e}")
+                    continue
+                baixados += 1
+                if _parece_pagina(dados):
+                    problemas.append(f"{palavra}: {c.get('titulo')}: o link devolveu uma página")
+                    continue
+                arq = Path(pasta) / f"som_{i}{extensao}"
+                arq.write_bytes(dados)
+                try:
+                    medidas = medir_arquivo(arq, tipo)
+                    dur = medidas.get("duracao_s")
+                    if dur is not None and not lo <= dur <= hi:  # a duração do Openverse nem sempre é a do arquivo
+                        problemas.append(f"{palavra}: {c.get('titulo')}: {dur:.1f} s (fora de {lo:g}–{hi:g} s)")
+                        continue
+                    ativo = importar_arquivo(biblioteca, arq, tipo, c["licenca"], c.get("fonte") or "Openverse",
+                                             autor=c.get("autor"), link=c.get("link"), titulo=c.get("titulo"),
+                                             palavras_extra=[palavra, traducao], perfil=perfil,
+                                             medir_arquivo=lambda _a, _t: medidas, provedor=r.provedor)
+                except (ValueError, OSError, ErroProvedor) as e:
+                    problemas.append(f"{palavra}: {c.get('titulo')}: {e}")
+                    continue
+                entrou += 1
+                importados.append(ativo)
+        if not entrou:
+            problemas.append(f"{palavra}: nada com CC0 ou CC BY (com autor) em {lo:g}–{hi:g} s")
+    return importados, problemas

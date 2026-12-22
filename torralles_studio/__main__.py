@@ -107,28 +107,9 @@ def comando_avaliar_video(args):
 
 
 def comando_importar_sons(args):
-    from .biblioteca import ErroLicenca, conferir_licenca
-    from .config import carregar_biblioteca
-    from .efeitos import importar_pasta
-
-    try:
-        conferir_licenca(args.licenca)  # licença recusada: nem abre a biblioteca
-        importados, problemas = importar_pasta(carregar_biblioteca(args.config), args.pasta, args.licenca,
-                                               args.fonte, link=args.link, autor=args.autor)
-    except (ErroLicenca, FileNotFoundError) as e:
-        print(f"✗ {e}", file=sys.stderr)
-        return 1
-    for p in problemas[:5]:
-        print(f"  ⚠ {p}", file=sys.stderr)
-    if len(problemas) > 5:
-        print(f"  … e mais {len(problemas) - 5} arquivos com problema", file=sys.stderr)
-    if not importados:
-        motivo = "nenhum som entrou" if problemas else f"nenhum arquivo de áudio em {args.pasta}"
-        print(f"✗ {motivo}", file=sys.stderr)
-        return 1
-    novos = sum(1 for a in importados if not a.get("duplicado"))
-    print(f"✓ {len(importados)} sons no acervo ({novos} novos, {len(importados) - novos} já estavam)")
-    return 0
+    """Atalho de `importar-acervo --tipo efeito` (K65): medido, etiquetado e com a licença anotada."""
+    args.tipo, args.clima, args.arquivo_licenca = "efeito", None, None
+    return comando_importar_acervo(args)
 
 
 def comando_importar_acervo(args):
@@ -183,6 +164,8 @@ def comando_acervo(args):
     from .config import carregar_biblioteca
 
     bib = carregar_biblioteca(args.config)
+    if args.acao in ("atualizar", "faltando", "abastecer"):
+        return _comando_acervo_k65(args, bib)
     if args.acao == "usar":
         if not args.hash or not args.para:
             print("✗ use: acervo usar <hash> --para <pasta>", file=sys.stderr)
@@ -227,6 +210,77 @@ def comando_acervo(args):
         print(f"· {i['titulo']} ({', '.join(partes)}) — {i['licenca']}, {i['fonte']}")
         print(f"  {i['arquivo']}")
     return 0
+
+
+def _comando_acervo_k65(args, bib):
+    """acervo atualizar · faltando · abastecer (K65, spec 24)."""
+    import json as _json
+
+    from .acervo import ErroAcervo, abastecer, atualizar, faltando
+
+    if args.acao == "atualizar":
+        r = atualizar(bib)
+        print(f"✓ {len(r['atualizados'])} itens antigos medidos e etiquetados no acervo")
+        for titulo, motivo in r["pulados"]:
+            print(f"  · {titulo}: {motivo}")
+        return 0
+    if args.acao == "faltando":
+        r = faltando(bib, args.saidas)
+        if args.json:
+            print(_json.dumps(r, ensure_ascii=False, indent=2))
+            return 0
+        print("No acervo: " + ", ".join(f"{t} {n}" for t, n in r["quantos"].items()))
+        if r["climas_sem_trilha"]:
+            print("Climas sem trilha: " + ", ".join(r["climas_sem_trilha"]))
+        if r["sons"]:
+            print("Sons que os roteiros pediram e não havia:")
+            for x in r["sons"][:40]:
+                print(f"  · {x['som']} ({len(x['videos'])} vídeo{'s' if len(x['videos']) > 1 else ''})")
+        else:
+            print("Nenhum som pedido pelos roteiros ficou faltando.")
+        return 0
+    if not args.tipo or not args.palavra:
+        print("✗ use: acervo abastecer --tipo efeito|sonoplastia|ambiente --palavra chuva [--palavra ...]",
+              file=sys.stderr)
+        return 1
+    from .config import carregar_env
+
+    carregar_env()
+    try:
+        importados, problemas = abastecer(carregar_roteador(args.config), bib, args.tipo, args.palavra,
+                                          quantos=args.quantos, aviso=print)
+    except ErroAcervo as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 1
+    for p in problemas[:10]:
+        print(f"  ⚠ {p}", file=sys.stderr)
+    if not importados:
+        print("✗ nenhum som entrou", file=sys.stderr)
+        return 1
+    print(f"✓ {len(importados)} sons do Openverse no acervo (licença e autor de cada um guardados)")
+    for a in importados:
+        print(f"  · {a['titulo']} — {a['licenca']}, {a['fonte']}" + (f", por {a['autor']}" if a.get("autor") else ""))
+    return 0
+
+
+def comando_gerar_sons(args):
+    """Sons feitos pelo FFmpeg (K65): produção própria, direto no acervo."""
+    from .config import carregar_biblioteca
+    from .rede import ErroProvedor
+    from .sons_gerados import gerar_e_importar
+
+    bib = carregar_biblioteca(args.config)
+    pasta = Path(args.pasta) if args.pasta else Path(bib.raiz).parent / "acervo-gerado"
+    try:
+        importados, problemas = gerar_e_importar(bib, pasta)
+    except ErroProvedor as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 1
+    for p in problemas:
+        print(f"  ⚠ {p}", file=sys.stderr)
+    novos = sum(1 for a in importados if not a.get("duplicado"))
+    print(f"✓ {len(importados)} sons gerados no acervo ({novos} novos), arquivos em {pasta}")
+    return 0 if importados else 1
 
 
 def comando_cotas(args):
@@ -977,7 +1031,9 @@ def main(argv=None):
 
     s = sub.add_parser("importar-acervo", help="põe uma pasta de mídia no acervo, medida e etiquetada (K47)")
     s.add_argument("pasta", help="pasta com os arquivos (as subpastas também entram)")
-    s.add_argument("--tipo", required=True, choices=["trilha", "efeito", "sonoplastia", "ambiente", "imagem", "video"])
+    s.add_argument("--tipo", required=True,
+                   choices=["auto", "trilha", "efeito", "sonoplastia", "ambiente", "imagem", "video"],
+                   help="auto: o tipo vem da subpasta (trilhas/, efeitos/, sonoplastia/, ambiente/, imagens/, videos/)")
     s.add_argument("--licenca", required=True, help="licença de todos os arquivos (ex.: pixabay, cc0)")
     s.add_argument("--fonte", required=True, help="de onde vieram (ex.: Pixabay)")
     s.add_argument("--clima", choices=["calmo", "alegre", "epico", "tenso", "inspirador", "curioso", "reflexivo"],
@@ -986,7 +1042,8 @@ def main(argv=None):
     s.add_argument("--autor", help="autor (obrigatório em CC BY)")
     s.add_argument("--arquivo-licenca", help="texto da licença da fonte, para guardar uma cópia (D18)")
     s = sub.add_parser("acervo", help="busca no acervo (K47) e copia um item com o crédito (usar, K48)")
-    s.add_argument("acao", choices=["buscar", "usar"])
+    s.add_argument("acao", choices=["buscar", "usar", "atualizar", "faltando", "abastecer"],
+                   help="atualizar: mede os itens antigos; faltando: lista de compras; abastecer: Openverse (K65)")
     s.add_argument("hash", nargs="?", help="usar: hash do item (inteiro ou os 12 primeiros caracteres)")
     s.add_argument("--para", help="usar: pasta do projeto (ex.: motion/remotion/public/sons)")
     s.add_argument("--tipo", choices=["trilha", "efeito", "sonoplastia", "ambiente", "imagem", "video"])
@@ -998,6 +1055,10 @@ def main(argv=None):
     s.add_argument("--loop", action="store_true", help="só os que fazem loop")
     s.add_argument("--limite", type=int, default=10)
     s.add_argument("--json", action="store_true", help="saída em JSON para agentes")
+    s.add_argument("--saidas", default="saidas", help="faltando: pasta dos vídeos (padrão: saidas)")
+    s.add_argument("--quantos", type=int, default=2, help="abastecer: sons por palavra (1 a 5)")
+    s = sub.add_parser("gerar-sons", help="faz efeitos, sonoplastias e ambientes com o FFmpeg e põe no acervo (K65)")
+    s.add_argument("--pasta", help="onde guardar os arquivos (padrão: dados/acervo-gerado)")
 
     s = sub.add_parser("analisar-referencia", help="analisa um vídeo de referência (link do YouTube ou arquivo) para a régua")
     s.add_argument("video", help="link de um vídeo do YouTube (sem baixar) ou arquivo local")
@@ -1083,6 +1144,8 @@ def main(argv=None):
         return comando_importar_acervo(args)
     if args.comando == "acervo":
         return comando_acervo(args)
+    if args.comando == "gerar-sons":
+        return comando_gerar_sons(args)
     if args.comando == "montar":
         return comando_montar(args)
     if args.comando == "assistir":

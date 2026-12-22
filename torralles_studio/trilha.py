@@ -1,7 +1,8 @@
 """Trilha sonora pelo clima do roteiro (K21, spec 12 §3, D19).
 
 1. Clima dominante do roteiro → busca de músicas instrumentais com licença comercial
-   (acervo local primeiro; depois Openverse: Jamendo, Freesound, Wikimedia — sem chave).
+   (acervo local primeiro, escolhido pelas medidas; depois Openverse: Freesound e Wikimedia, sem chave e sem
+   Jamendo, D29).
 2. Cada candidata baixada é medida com FFmpeg (sem dependências novas): ritmo (BPM, por autocorrelação
    da energia), energia média e duração.
 3. Pontuação 0–100 da spec 12: clima 35 · curva de energia 25 · sem vocal 20 · duração 10 · licença 10.
@@ -129,6 +130,50 @@ def pontuar(candidato, medidas, clima, duracao_video):
                   "duracao": duracao_pts, "licenca": 10}
 
 
+def _nota_acervo(ativo, clima, duracao_video):
+    """Menor é melhor: energia longe da esperada pelo clima, trilha curta (vai repetir) e BPM fora da faixa."""
+    m = ativo.get("medidas") or {}
+    energia = m.get("energia")
+    nota = abs(energia - ENERGIA_POR_CLIMA[clima]) if energia is not None else 0.3
+    dur = m.get("duracao_s")
+    if dur is not None and dur < duracao_video:
+        nota += 0.2
+    lo, hi = BPM_POR_CLIMA[clima]
+    if m.get("bpm") and not lo <= m["bpm"] <= hi:
+        nota += 0.1
+    return round(nota, 2)
+
+
+def trilhas_do_acervo(biblioteca, clima, duracao_video, *, perfil=None, evitar=(), roteiro=None, folga=0.15):
+    """Trilhas do acervo para o clima, a escolhida primeiro (K65).
+
+    Entram as do acervo medido (`tipo-trilha`) e as antigas (`trilha` + clima). Ficam de fora: as recusadas,
+    as do Jamendo (D29) e as com indício de voz. Entre as que ficam perto da melhor nota (folga), o tema decide
+    qual vem primeiro: temas diferentes ganham trilhas diferentes e a retomada do mesmo tema fica com a mesma.
+    """
+    from .acervo import _sem_jamendo, buscar as buscar_acervo
+
+    evitar = set(evitar or ())
+    vistas, lista = set(), []
+    for a in buscar_acervo(biblioteca, tipo="trilha", clima=clima, perfil=perfil, limite=500) + \
+            biblioteca.buscar(["trilha", clima], tipo="audio", perfil=perfil, limite=500):
+        if a["hash"] in vistas or a["hash"] in evitar or not _sem_jamendo(a) \
+                or tem_voz({"titulo": a.get("titulo"), "tags": a.get("tags")}):
+            continue
+        vistas.add(a["hash"])
+        lista.append(a)
+    if not lista:
+        return []
+    lista.sort(key=lambda a: (_nota_acervo(a, clima, duracao_video), a["hash"]))
+    melhor = _nota_acervo(lista[0], clima, duracao_video)
+    perto = [a for a in lista if _nota_acervo(a, clima, duracao_video) <= melhor + folga]
+    tema = str((roteiro or {}).get("titulo") or (roteiro or {}).get("tema") or
+               " ".join(str(c.get("fala") or c.get("texto") or "") for c in (roteiro or {}).get("cenas", [])[:2]))
+    inicio = int(hashlib.sha256(tema.encode("utf-8")).hexdigest(), 16) % len(perto)
+    escolhidas = perto[inicio:] + perto[:inicio]
+    return escolhidas + [a for a in lista if a not in perto]
+
+
 def escolher_trilha(roteador, biblioteca, roteiro, duracao_video, *, perfil=None, baixar_arquivo=baixar,
                     max_candidatas=3, aviso=None, evitar=None):
     """Devolve {"arquivo", "bpm", "clima", "nota", "ativo", "detalhe"}. Lança SemTrilha se não achar.
@@ -138,10 +183,8 @@ def escolher_trilha(roteador, biblioteca, roteiro, duracao_video, *, perfil=None
     evitar = set(evitar or ())
     clima = clima_dominante(roteiro)
     pid = getattr(perfil, "id", None)
-    guardadas = [a for a in biblioteca.buscar(["trilha", clima], tipo="audio", perfil=pid, limite=len(evitar) + 1)
-                 if a.get("hash") not in evitar][:1]
-    if guardadas:  # acervo local: grátis, offline e já conferida (se o arquivo sumiu ou estragou, busca outra)
-        ativo = guardadas[0]
+    guardadas = trilhas_do_acervo(biblioteca, clima, duracao_video, perfil=pid, evitar=evitar, roteiro=roteiro)
+    for ativo in guardadas:  # acervo local: grátis, offline e já conferida (se o arquivo sumiu ou estragou, outra)
         arq = biblioteca.caminho(ativo)
         try:
             medidas = medir_ritmo(arq) if arq.is_file() else None
@@ -150,6 +193,7 @@ def escolher_trilha(roteador, biblioteca, roteiro, duracao_video, *, perfil=None
         if medidas:
             return {"arquivo": str(arq), "bpm": medidas.get("bpm"), "clima": clima, "nota": None, "ativo": ativo,
                     "detalhe": {"camada": "acervo"}}
+    if guardadas:
         avisar("  … trilha do acervo indisponível: buscando outra")
 
     # O Openverse exige todas as palavras: "playful curious instrumental" volta vazio. Tenta com menos.
@@ -169,7 +213,8 @@ def escolher_trilha(roteador, biblioteca, roteiro, duracao_video, *, perfil=None
                 raise SemTrilha(f"busca de trilha falhou: {e}") from None
             motivo = f"nenhuma música encontrada (tentei {', '.join(repr(c) for c in consultas)})"
             continue
-        candidatos = [c for c in candidatos_aceitos(r.valor) if not tem_voz(c)]
+        candidatos = [c for c in candidatos_aceitos(r.valor) if not tem_voz(c)  # sem Jamendo (D29)
+                      and "jamendo" not in f"{c.get('fonte')} {c.get('url')} {c.get('link')}".lower()]
         if candidatos:
             break
         motivo = "nenhuma música instrumental com licença comercial"
@@ -214,5 +259,20 @@ def escolher_trilha(roteador, biblioteca, roteiro, duracao_video, *, perfil=None
                                          provedor=r.provedor, parametros={"consulta": consulta, **medidas})
         except ErroLicenca as e:
             raise SemTrilha(f"licença da trilha recusada: {e}") from None
+        _entrar_no_acervo(biblioteca, ativo, clima, medidas, pid)
     return {"arquivo": str(biblioteca.caminho(ativo)), "bpm": medidas.get("bpm"), "clima": clima, "nota": nota,
             "ativo": ativo, "detalhe": {**detalhe, **medidas}}
+
+
+def _entrar_no_acervo(biblioteca, ativo, clima, medidas, perfil):
+    """Trilha baixada também fica achável pelo acervo, pelo MCP e pelo painel (K65): tipo, clima e medidas."""
+    from .acervo import anotar_licenca, nivel_energia
+
+    tags = ["tipo-trilha", f"clima-{clima}"]
+    if medidas.get("energia") is not None:
+        tags.append(f"energia-{nivel_energia(medidas['energia'])}")
+    biblioteca.adicionar_tags(ativo["hash"], tags, perfil=perfil)
+    biblioteca.gravar_medidas(ativo["hash"], {**(ativo.get("medidas") or {}),
+                                             **{k: medidas.get(k) for k in ("duracao_s", "energia", "bpm")}})
+    ativo["tags"] = sorted(set(ativo.get("tags") or []) | set(tags))
+    anotar_licenca(biblioteca, ativo["licenca"], ativo.get("fonte") or "Openverse", link=ativo.get("link"))  # D18

@@ -67,7 +67,13 @@ python -m torralles_studio voz "O café chegou ao Brasil em 1727." -o saidas/cen
 python -m torralles_studio video saidas/cena1.png "slow camera push-in" -o saidas/cena1.mp4
 python -m torralles_studio produzir "benefícios do chá verde" -d 30 --pesquisa   # vídeo completo + capa + post.txt
 python -m torralles_studio prompt-midia "a cup of green tea" -m animar --movimento "pan to the right"
+python -m torralles_studio refazer saidas/<tema> --item cena_02 --comentario "mais luz"   # refaz só um item
+python -m torralles_studio importar-acervo dados/acervo-entrada --tipo auto --licenca pixabay --fonte Pixabay
+python -m torralles_studio gerar-sons                   # efeitos e ambientes feitos pelo FFmpeg (grátis)
+python -m torralles_studio acervo buscar --tipo ambiente --palavra chuva --json
+python -m torralles_studio acervo faltando              # o que os roteiros pediram e o acervo não tem
 ```
+Guia do acervo de sons e mídia: [`docs/acervo.md`](docs/acervo.md).
 
 A lista completa de comandos está no [`CLAUDE.md`](CLAUDE.md).
 

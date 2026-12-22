@@ -118,7 +118,8 @@ class OpenverseMidia(Provedor):
             raise ErroProvedor("Openverse só tem imagem e áudio")
         params = {"q": consulta, "page_size": max_resultados, "license_type": "commercial,modification"}
         if tipo == "audio":  # fontes cujos arquivos ficam em domínios liberados e com licença clara
-            params["source"] = "jamendo,freesound,wikimedia_audio" if categoria == "music" else "freesound,wikimedia_audio"
+            # sem Jamendo (D29): a API dele só é grátis para uso não comercial
+            params["source"] = "freesound,wikimedia_audio"
             if categoria:
                 params["category"] = categoria  # "music" para trilha; efeitos sonoros: "sound_effect"
         if tipo == "imagem" and proporcao in ("9:16", "4:5"):
