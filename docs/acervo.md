@@ -45,6 +45,22 @@ dados/acervo-entrada/
 - **`acervo atualizar`**: mede e etiqueta o que entrou antes do acervo (sons do `importar-sons` antigo e trilhas
   baixadas pelo `produzir`). Não baixa nada. As trilhas do Jamendo ficam guardadas, mas sem uso (D29).
 
+### Pacote Sonniss GDC (K67)
+Licença lida em 22/12/2026: uso comercial (inclusive vídeos monetizados), sem crédito obrigatório. **Proíbe**
+redistribuir os sons como sons (soltos, em pacote ou biblioteca), vendê-los avulsos e usá-los para treinar IA. Por
+isso os arquivos ficam só em `dados/` (fora do Git) e o `acervo usar` só copia para projetos seus.
+1. **Baixe à mão** (os Termos do site proíbem baixar o catálogo por scripts): os 5 ZIPs de
+   `https://gdc.sonniss.com/` (cerca de 7,5 GB no total), salvos em `dados/sonniss/`.
+2. Importe direto dos ZIPs, sem descompactar:
+   ```
+   python -m torralles_studio importar-acervo dados/sonniss --tipo som --licenca sonniss --fonte "Sonniss GDC 2026" --link https://sonniss.com/gdc-bundle-license/
+   ```
+   `--tipo som` decide cada arquivo pelo nome e pela duração: até 3 s com nome de efeito (whoosh, impacto…) vira
+   efeito; som de fundo pelo nome (ambience, city, rain…) com 8 s ou mais vira ambiente; até 10 s vira
+   sonoplastia; o resto (música, sons longos sem nome de fundo) fica de fora e aparece no aviso. Leva alguns
+   minutos: cada som é medido pelo FFmpeg. Importar de novo não duplica nada.
+3. Depois de importar, os ZIPs podem ir para o arquivo morto, se quiser liberar espaço (o acervo guarda a cópia).
+
 ## Buscar
 ```
 python -m torralles_studio acervo buscar --tipo trilha --clima calmo --duracao 30 --json

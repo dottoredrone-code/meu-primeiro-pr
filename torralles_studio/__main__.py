@@ -131,12 +131,12 @@ def comando_importar_acervo(args):
     if len(problemas) > 5:
         print(f"  … e mais {len(problemas) - 5} arquivos com problema", file=sys.stderr)
     if not importados:
-        tipo = "" if args.tipo == "auto" else f" de {args.tipo}"
+        tipo = "" if args.tipo in ("auto", "som") else f" de {args.tipo}"
         motivo = "nada entrou" if problemas else f"nenhum arquivo{tipo} em {args.pasta}"
         print(f"✗ {motivo}", file=sys.stderr)
         return 1
     novos = sum(1 for a in importados if not a.get("duplicado"))
-    rotulo = "itens" if args.tipo == "auto" else f"itens de {args.tipo}"
+    rotulo = "itens" if args.tipo in ("auto", "som") else f"itens de {args.tipo}"
     print(f"✓ {len(importados)} {rotulo} no acervo ({novos} novos, {len(importados) - novos} já estavam)")
     for a in importados[:20]:
         m = a["medidas"]
@@ -1034,8 +1034,9 @@ def main(argv=None):
     s = sub.add_parser("importar-acervo", help="põe uma pasta de mídia no acervo, medida e etiquetada (K47)")
     s.add_argument("pasta", help="pasta com os arquivos (as subpastas também entram)")
     s.add_argument("--tipo", required=True,
-                   choices=["auto", "trilha", "efeito", "sonoplastia", "ambiente", "imagem", "video"],
-                   help="auto: o tipo vem da subpasta (trilhas/, efeitos/, sonoplastia/, ambiente/, imagens/, videos/)")
+                   choices=["auto", "som", "trilha", "efeito", "sonoplastia", "ambiente", "imagem", "video"],
+                   help="auto: o tipo vem da subpasta (trilhas/, efeitos/, sonoplastia/, ambiente/, imagens/, videos/); "
+                        "som: pacote de sons (pasta ou ZIP), cada um vira efeito, sonoplastia ou ambiente pelo nome")
     s.add_argument("--licenca", required=True, help="licença de todos os arquivos (ex.: pixabay, cc0)")
     s.add_argument("--fonte", required=True, help="de onde vieram (ex.: Pixabay)")
     s.add_argument("--clima", choices=["calmo", "alegre", "epico", "tenso", "inspirador", "curioso", "reflexivo"],

@@ -80,6 +80,12 @@ com fontes que podem ser automatizadas sem quebrar licença nem termos de uso.
   equipe).
 - **Pacote 2026:** 5 ZIPs, mais de 7,47 GB e mais de 347 arquivos WAV, em `gdc.sonniss.com`, com download direto e
   sem login.
-- **Download:** só com o ok do Diego para o nome, a fonte e o tamanho. Depois, o `importar-acervo` com a licença nova
-  **`sonniss`** (comercial, sem crédito obrigatório, com a cópia do texto da licença), separando efeitos e ambientes
-  pela pasta e pelo nome.
+- **Download:** o Diego aprovou em 22/12. Os Termos de Serviço do site (versão 2.0, 06/09/2026) proíbem pegar o
+  catálogo "por meios automatizados, incluindo scripts", então **o Diego baixa os 5 ZIPs à mão** (mesma regra da
+  Pixabay), em `dados/sonniss/`.
+- **Importação (`importar-acervo <pasta ou ZIP> --tipo som --licenca sonniss`):** lê os ZIPs sem descompactar no
+  disco (cada som passa por um arquivo temporário), recusa caminho inseguro dentro do ZIP e membro maior que 500 MB,
+  e decide o tipo pelo nome e pela duração (`acervo.tipo_do_som`). Licença nova **`sonniss`**: comercial, sem
+  crédito obrigatório.
+- **Aceite:** um ZIP com whoosh, ambiente de cidade, porta e música vira efeito, ambiente e sonoplastia, e a música
+  fica de fora; importar de novo não duplica; a licença fica anotada em `licencas/`.

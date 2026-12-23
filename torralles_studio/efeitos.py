@@ -29,7 +29,7 @@ PADRAO = ["whoosh", "whoosh-short"]
 # Famílias pelas palavras do nome (K65): qualquer efeito do acervo entra, não só os nomes acima.
 FAMILIAS = {
     "whoosh": {"whoosh", "woosh", "swoosh", "swish", "swipe", "swoop", "transition", "transicao", "passagem"},
-    "impacto": {"impact", "impacto", "hit", "boom", "thud", "slam", "punch", "batida"},
+    "impacto": {"impact", "impacto", "hit", "boom", "thud", "punch", "batida"},
     "pop": {"pop", "bubble", "blip", "pluck", "bolha"},
     "brilho": {"sparkle", "shimmer", "glitter", "twinkle", "magic", "brilho"},
     "sino": {"chime", "bell", "ding", "sino"},

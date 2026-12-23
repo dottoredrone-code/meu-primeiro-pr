@@ -30,6 +30,9 @@ LICENCAS = {
                        "credito": False},
     "comprado":       {"nome": "Comprado com direito de uso comercial", "comercial": True, "credito": False},
     "proprio":        {"nome": "Produção própria", "comercial": True, "credito": False},
+    # K67, D29: uso comercial sem crédito; proíbe redistribuir os sons como sons e treinar IA (ficam só em dados/)
+    "sonniss":        {"nome": "Licença Sonniss GDC (sem redistribuir os sons nem treinar IA)", "comercial": True,
+                       "credito": False},
 }
 # Bloqueadas sempre, com o motivo (spec 11 e D2).
 BLOQUEADAS = {
