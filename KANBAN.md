@@ -15,6 +15,7 @@
 ## ✅ Pronto
 | ID | Cartão | Spec |
 |---|---|---|
+| K32 | Primeiro vídeo real ponta a ponta: comando `produzir` (pesquisa → roteiro com juiz → imagem, voz e cena → montagem, com retomada; foto gratuita com licença quando a IA de imagem falha). Rodou no PC em 21/10: "não ficou tão ruim, faltam animações e efeitos". Feito depois: legenda palavra por palavra, título animado, transição pelo clima, movimento com aceleração suave, efeitos por clima, trilha (K21), sonoplastia (K49) e acervo (K65). Aprovado pelo Diego em 27/12: chá verde com a voz Kokoro Dora, 28,5 s, custo zero | D19 |
 | K69 | Sons certos (26/12): volume medido a 22 kHz (os agudos pareciam silêncio), `acervo atualizar --medir-de-novo`; o som pedido precisa estar no título do arquivo, com listas de estranhos, confusões, sons só de ação e verbos em `config/sons.toml` (melhor sem som do que com o errado); `acervo testar-sons`; corrigida a escolha que mudava a cada execução; verificado por agente | [26](docs/sdd/26-sons-certos-k69.md) |
 | K68 | Acertos do acervo (26/12): a licença do Sonniss avisa "não redistribuir, não treinar IA" na busca, no `acervo usar` (que põe o arquivo no `.gitignore` da pasta) e na pasta do CapCut; "som de chuva" acha o mesmo que "chuva" e o `abastecer` traduz a frase; limites por importação de ZIP (20 GB, 20.000 sons, 100:1); trilha pela narração quando falta título; docs do Gemini. `License.pdf` do pacote conferido; verificado por agente | [25](docs/sdd/25-acertos-licenca-busca-k68.md) · D29 |
 | K67 | Pacote Sonniss GDC (22/12): licença lida (comercial, sem crédito; proíbe redistribuir os sons e treinar IA) e licença `sonniss` no Studio; `importar-acervo <pasta ou ZIP> --tipo som` lê os ZIPs sem descompactar, recusa caminho inseguro e membro ilegível sem parar, e decide efeito, sonoplastia ou ambiente pelo nome do arquivo e pela duração (26/12: a pasta da editora não muda o tipo; música fica de fora; reimportar mantém tipo, clima e licença). Os Termos do site proíbem baixar por script: o Diego baixou os 5 ZIPs à mão. **Teste real em 26/12:** 295 dos 347 sons no acervo (26 efeitos, 177 sonoplastias, 92 ambientes); 45 longos sem uso e 7 medidos como quase em silêncio ficaram de fora; verificado por agente | [24](docs/sdd/24-acervo-pronto-k50.md) · D29 |
@@ -80,7 +81,6 @@
 ## 🛠️ Em andamento
 | ID | Cartão | Spec |
 |---|---|---|
-| K32 | Primeiro vídeo real ponta a ponta: comando `produzir` (pesquisa → roteiro com juiz → imagem, voz e cena → montagem, com retomada; foto gratuita com licença quando a IA de imagem falha). Rodou no PC em 21/10: "não ficou tão ruim, faltam animações e efeitos". Feito depois: legenda palavra por palavra, título animado, transição pelo clima, movimento com aceleração suave, efeitos por clima, trilha (K21), sonoplastia (K49) e acervo (K65). Falta: sua aprovação do vídeo completo | D19 |
 
 ## 📋 Especificado (pronto para começar)
 

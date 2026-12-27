@@ -18,7 +18,7 @@ Leia também `CLAUDE.md`, `KANBAN.md`, `docs/sdd/decisoes.md` e o fim de `docs/s
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` e
   `Claude-Session: https://claude.ai/code/session_01NAT84JQjJ937ynY1rQbLgm`.
 
-## Onde paramos (26/12/2026) — leia esta parte primeiro
+## Onde paramos (27/12/2026) — leia esta parte primeiro
 O Diego pediu para centralizar o Studio em um chat só. Rodapé atual dos commits:
 `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
 
@@ -31,8 +31,16 @@ acervo: 298 dos 347 sons (45 longos sem uso e 4 gravados baixos demais ficaram d
 batida na porta, teclado, moto e explosão. `acervo testar-sons "<pedido>"` mostra a escolha; os ajustes ficam em
 `config/sons.toml`. Recusas conhecidas de sons que serviriam: "sino batendo", "barco passando" e "motor diesel".
 
-**Pendente, nesta ordem:** teste de voz com o Gemini (cerca de US$ 0,01, perguntar antes) → vídeo do chá verde com a voz
-escolhida, para o Diego aprovar (K32) → régua medida → benchmark (K31) → teste real com o Ops e o Hermes.
+**K32 aprovado (27/12):** chá verde com a voz Kokoro Dora em `saidas/beneficios-do-cha-verde-emporio/`, custo zero. O Diego
+disse que o vídeo do chá verde já foi postado: não oferecer a postagem de novo.
+
+**Defeito achado, sem cartão ainda:** a voz do Gemini (`gemini-3.8-flash-tts`) lê a instrução de tom em voz alta, porque o Studio
+a manda junto do texto. A documentação do Google pede o tom em campo separado (`speech_metadata.style`). A cadeia `voz`
+continua com o Gemini antes do Kokoro: até corrigir, a conferência deve recusar a fala, mas ela já terá sido cobrada.
+No vídeo acima a cadeia foi trocada só para o Kokoro, com `--config`.
+
+**Pendente, nesta ordem:** corrigir a voz do Gemini (cartão a aprovar) → régua medida → benchmark (K31) → teste real com o
+Ops e o Hermes.
 - **Com o Diego:** trilhas para os climas curioso e reflexivo (K50); ok para instalar o Stable Audio, 4 a 5 GB (K66).
 - **ZIPs do Sonniss** (`dados/sonniss/`, 7 GB): já podem sair do disco C: (o acervo guarda a cópia dos sons).
 
