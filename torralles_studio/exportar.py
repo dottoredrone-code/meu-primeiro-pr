@@ -62,12 +62,27 @@ def _cenas_do_roteiro(roteiro, total):
     return saida
 
 
-def exportar_capcut(resultado, destino, *, creditos=None, titulo=None, pasta_trabalho=None, roteiro=None):
+def avisos_de_licenca(relatorio):
+    """Avisos dos sons do vídeo cuja licença tem restrição (K68): as faixas soltas não podem circular."""
+    from .biblioteca import LICENCAS
+
+    rel = relatorio if isinstance(relatorio, dict) else {}
+    trilha = rel.get("trilha") if isinstance(rel.get("trilha"), dict) else {}
+    itens = [trilha.get("ativo"), rel.get("trilha_manual")]
+    for campo in ("efeitos", "sonoplastia"):
+        itens += rel[campo] if isinstance(rel.get(campo), list) else []
+    licencas = sorted({i["licenca"] for i in itens if isinstance(i, dict) and isinstance(i.get("licenca"), str)})
+    return [f"{LICENCAS[l]['nome']}: {LICENCAS[l]['restricao']}. O vídeo pronto pode ser publicado; não compartilhe "
+            "as faixas soltas de 02_audio nem esta pasta." for l in licencas if LICENCAS.get(l, {}).get("restricao")]
+
+
+def exportar_capcut(resultado, destino, *, creditos=None, titulo=None, pasta_trabalho=None, roteiro=None, avisos=()):
     """Cria a pasta para o CapCut a partir do resultado de `montagem.montar` (com pasta de trabalho).
 
     pasta_trabalho: onde estão os arquivos da montagem, se a pasta do vídeo foi movida depois.
     roteiro: com ele, a linha do tempo leva clima e narração por cena, título e CTA (para o Claude montar no
     CapCut pelo navegador, K33).
+    avisos: o que a licença dos sons proíbe (`avisos_de_licenca`); vai para o LEIA-ME e a linha do tempo.
     """
     roteiro = roteiro if isinstance(roteiro, dict) else {}
     trabalho = Path(pasta_trabalho or resultado.get("pasta_trabalho") or "")
@@ -136,12 +151,15 @@ def exportar_capcut(resultado, destino, *, creditos=None, titulo=None, pasta_tra
     ]
     if creditos:
         leia += ["", creditos]
+    if avisos:
+        leia += ["", "Atenção à licença dos sons:", *(f"- {a}" for a in avisos),
+                 "- No CapCut web, as faixas enviadas ficam guardadas na sua conta: não as compartilhe por lá."]
     (destino / "LEIA-ME.txt").write_text("\n".join(leia) + "\n", encoding="utf-8")
     extras = _cenas_do_roteiro(roteiro, len(tempos))  # sem roteiro: campos vazios
     (destino / "linha_do_tempo.json").write_text(json.dumps(
         {"proporcao": resultado.get("proporcao"), "duracao_s": resultado.get("duracao_s"),
          "titulo": titulo or roteiro.get("titulo"), "cta": roteiro.get("cta"),
-         "creditos": creditos or None,
+         "creditos": creditos or None, "avisos": list(avisos),
          "cenas": [{"arquivo": f"01_clipes/cena_{i:02d}.mp4", **tp, **extras[i - 1]}
                    for i, tp in enumerate(tempos, 1)],
          "audio": ["02_audio/narracao.wav"] + (["02_audio/trilha.wav"] if tem_trilha else [])

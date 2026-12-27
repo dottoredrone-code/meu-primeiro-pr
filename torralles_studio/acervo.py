@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import ff
-from .biblioteca import TIPOS, _etiqueta, _limpo, conferir_licenca
+from .biblioteca import TIPOS, _etiqueta, _limpo, conferir_licenca, restricao
 from .efeitos import etiquetas_do_nome
 from .rede import ErroProvedor
 
@@ -303,15 +303,26 @@ def _importar_por_subpasta(biblioteca, pasta, licenca, fonte, **opcoes):
 
 # ------------------------------------------------------------------ busca
 
+# Não dizem nada sobre o som pedido (K68). "sem" fica de fora de propósito: "sem voz" não é "voz".
+_SEM_SENTIDO = {"a", "o", "as", "os", "um", "uma", "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas",
+                "com", "e", "ao", "por", "para", "som", "sons", "barulho", "ruido", "efeito", "efeitos"}
+
+
 def _grupos_de_palavras(palavras):
-    """Cada palavra pedida vira o conjunto de termos que valem por ela (português → inglês do config/sons.toml)."""
+    """(exigidos, preferidos): cada palavra vira os termos que valem por ela (português → inglês, config/sons.toml).
+
+    "som de chuva" vale "chuva" (K68). As outras palavras vazias do config ("forte", "leve") só desempatam: "vento
+    forte" traz todos os ventos, com o forte primeiro. Se só houver palavras vazias ("som ambiente"), elas valem."""
     if not palavras:
-        return []
+        return [], []
     from .sonoplastia import carregar_termos, chaves
 
     termos = carregar_termos()
     partes = [parte for p in palavras for parte in _etiqueta(p).split("-") if parte]
-    return [chaves(parte, termos) for parte in dict.fromkeys(partes)]
+    partes = list(dict.fromkeys(partes))
+    partes = [p for p in partes if p not in _SEM_SENTIDO] or partes
+    exigidas = [p for p in partes if p == "sem" or p not in termos["vazias"]] or partes
+    return ([chaves(p, termos) for p in exigidas], [chaves(p, termos) for p in partes if p not in exigidas])
 
 
 def buscar(biblioteca, *, tipo=None, clima=None, energia=None, duracao=None, orientacao=None, palavras=(),
@@ -336,7 +347,7 @@ def buscar(biblioteca, *, tipo=None, clima=None, energia=None, duracao=None, ori
         tags.append(f"orientacao-{orientacao}")
     if loop:
         tags.append("loop")
-    grupos = _grupos_de_palavras(palavras)  # "chuva" também acha "rain" (K65)
+    grupos, preferidos = _grupos_de_palavras(palavras)  # "chuva" também acha "rain" (K65)
     base = TIPOS_ACERVO.get(tipo) if tipo else None
     achados = [a for a in biblioteca.buscar(tags, tipo=base, perfil=perfil, limite=5000)
                if any(t.startswith("tipo-") for t in a["tags"])  # só o que entrou pelo acervo
@@ -353,7 +364,7 @@ def buscar(biblioteca, *, tipo=None, clima=None, energia=None, duracao=None, ori
         if tipo in ("trilha", "ambiente"):
             return (0, dur - duracao) if dur >= duracao else (1, duracao - dur)
         return (0, abs(dur - duracao))
-    return sorted(achados, key=nota)[: int(limite)]
+    return sorted(achados, key=lambda a: (-sum(bool(g & set(a["tags"])) for g in preferidos), nota(a)))[: int(limite)]
 
 
 def resumo(ativo, tipo=None, clima=None):
@@ -366,6 +377,7 @@ def resumo(ativo, tipo=None, clima=None):
         "tipo": tipo or next((t[5:] for t in tags if t.startswith("tipo-")), None),
         "clima": clima or next((t[6:] for t in tags if t.startswith("clima-")), None),
         "medidas": ativo.get("medidas") or {}, "licenca": ativo["licenca"], "uso_comercial": ativo["uso_comercial"],
+        "restricao": restricao(ativo["licenca"]),
         "fonte": ativo["fonte"], "autor": ativo.get("autor"), "link": ativo.get("link"), "etiquetas": tags,
     }
 
@@ -446,6 +458,8 @@ def linha_credito(ativo):
     if ativo.get("link"):
         partes.append(_limpo(ativo["link"]))
     partes.append("crédito obrigatório" if regras.get("credito") else "crédito opcional")
+    if regras.get("restricao"):
+        partes.append(regras["restricao"])
     return " — ".join(partes)
 
 
@@ -454,10 +468,26 @@ def _nome_legivel(ativo, origem):
     return base + origem.suffix.lower()
 
 
+def _fora_do_git(pasta, nome):
+    """Põe o arquivo no .gitignore da pasta (K68): som que não pode ser redistribuído não vai para o GitHub."""
+    ignorar = pasta / ".gitignore"
+    if ignorar.is_symlink() or (ignorar.exists() and not ignorar.is_file()):
+        raise ErroAcervo(".gitignore da pasta não é um arquivo comum")
+    atual = ignorar.read_bytes() if ignorar.is_file() else b""
+    linha = f"/{nome}".encode("utf-8")
+    linhas = atual.splitlines()
+    ultima = max((i for i, l in enumerate(linhas) if l == linha), default=None)
+    # no Git vale a última regra: um "!*.wav" depois da nossa linha traria o som de volta
+    if ultima is None or any(l.startswith(b"!") for l in linhas[ultima + 1:]):
+        with open(ignorar, "ab") as f:
+            f.write((b"\n" if atual and not atual.endswith(b"\n") else b"") + linha + b"\n")
+
+
 def usar(biblioteca, inicio_hash, para, perfil=None):
     """Copia um item do acervo para a pasta `para` e anota o crédito em <para>/creditos.txt (K48).
 
-    Devolve {"arquivo", "copiado", "credito", "hash", "licenca"}. Nunca sobrescreve outro arquivo; recusa pasta
+    Devolve {"arquivo", "copiado", "credito", "hash", "licenca", "restricao"}. Item com restrição na licença entra
+    no .gitignore da pasta antes de ser copiado (K68). Nunca sobrescreve outro arquivo; recusa pasta
     dentro do próprio acervo ou que seja um arquivo.
     """
     from .biblioteca import _hash
@@ -491,17 +521,24 @@ def usar(biblioteca, inicio_hash, para, perfil=None):
             break  # o mesmo arquivo já está lá
         n += 1
         arquivo = destino / f"{Path(nome).stem}_{n}{Path(nome).suffix}"
-    else:
+    proibido = restricao(ativo["licenca"])
+    if proibido:
+        _fora_do_git(destino, arquivo.name)
+    if not arquivo.exists():
         temporario = arquivo.with_name(arquivo.name + ".parcial")
-        shutil.copyfile(origem, temporario)
-        temporario.replace(arquivo)
+        try:
+            shutil.copyfile(origem, temporario)
+            temporario.replace(arquivo)
+        except OSError:  # disco cheio: não deixa pedaço do som na pasta
+            temporario.unlink(missing_ok=True)
+            raise
         copiado = True
     credito = f"{arquivo.name}: {linha_credito(ativo)}"
     if credito not in atuais:
         with open(creditos, "a", encoding="utf-8") as f:
             f.write(credito + "\n")
     return {"arquivo": str(arquivo), "copiado": copiado, "credito": credito, "hash": ativo["hash"],
-            "licenca": ativo["licenca"]}
+            "licenca": ativo["licenca"], "restricao": proibido}
 
 
 # ------------------------------------------------------------------ itens antigos, lista de compras e abastecer (K65)
@@ -619,7 +656,7 @@ def abastecer(roteador, biblioteca, tipo, palavras, *, quantos=2, perfil=None, b
     from .midia import _extensao, _parece_pagina, candidatos_aceitos
     from .rede import baixar
     from .roteador import TodosFalharam
-    from .sonoplastia import carregar_termos
+    from .sonoplastia import carregar_termos, palavras_do_som
 
     if tipo not in DURACAO_ABASTECER:
         raise ErroAcervo(f"abastecer serve para {', '.join(DURACAO_ABASTECER)} (trilhas: baixe à mão)")
@@ -629,10 +666,17 @@ def abastecer(roteador, biblioteca, tipo, palavras, *, quantos=2, perfil=None, b
     avisar = aviso or (lambda texto: None)
     termos = carregar_termos()
     lo, hi = DURACAO_ABASTECER[tipo]
-    importados, problemas, baixados = [], [], 0
+    importados, problemas, baixados, buscadas = [], [], 0, set()
     for palavra in dict.fromkeys(p.strip().lower() for p in palavras if p and p.strip()):
         chave = _etiqueta(palavra)
-        traducao = (termos["termos"].get(chave) or [chave])[0].replace("-", " ")
+        partes = [p for p in palavras_do_som(palavra, termos) if p not in _SEM_SENTIDO] or [chave]
+        inteira = termos["termos"].get(chave)  # a frase inteira no config vale antes de palavra por palavra
+        traducao = (inteira[0] if inteira else " ".join(
+            (termos["termos"].get(p) or termos["termos"].get(p.removesuffix("s")) or [p])[0]
+            for p in partes)).replace("-", " ")  # "chuva na janela" → "rain window"
+        if traducao in buscadas:
+            continue
+        buscadas.add(traducao)
         avisar(f"  … {tipo}: buscando '{traducao}' ({palavra}) no Openverse")
         try:
             r = roteador.executar("acervo_abastecer", consulta=traducao, tipo="audio", max_resultados=12,
@@ -671,7 +715,7 @@ def abastecer(roteador, biblioteca, tipo, palavras, *, quantos=2, perfil=None, b
                         continue
                     ativo = importar_arquivo(biblioteca, arq, tipo, c["licenca"], c.get("fonte") or "Openverse",
                                              autor=c.get("autor"), link=c.get("link"), titulo=c.get("titulo"),
-                                             palavras_extra=[palavra, traducao], perfil=perfil,
+                                             palavras_extra=[" ".join(partes), traducao], perfil=perfil,
                                              medir_arquivo=lambda _a, _t: medidas, provedor=r.provedor)
                 except (ValueError, OSError, ErroProvedor) as e:
                     problemas.append(f"{palavra}: {c.get('titulo')}: {e}")
@@ -700,6 +744,10 @@ MUSICA_LONGA = {"beat", "beats", "bpm", "lofi"}  # só acima de 10 s ("heart bea
 _NAO_E_AMB = ("ambul", "amber", "ambus", "ambit", "ambig", "ambid", "ambiv", "ambl", "ambro", "ambass")  # inglês
 MAX_MEMBRO_ZIP = 500 * 1024 * 1024  # um som de pacote maior que isso não é um som de efeito ou ambiente
 DURACAO_MAX_AMBIENTE = 600
+# Limites de uma importação por ZIP (K68): o Sonniss GDC tem ~7,5 GB e algumas centenas de sons.
+MAX_TOTAL_ZIP = 20 * 1024 ** 3
+MAX_SONS_ZIP = 20_000
+MAX_COMPRESSAO = 100  # áudio de verdade encolhe pouco; acima disso, em arquivo grande, é ZIP malicioso
 
 
 _COLADAS = re.compile(  # onde separar: aA, AAa ("AMBForest"), a1 e 1a
@@ -832,6 +880,7 @@ def _sons_de(origem):
                 yield rel, None, f"formato {sufixo} não é lido (converta para WAV)"
             elif sufixo in TIPOS["audio"]:
                 yield rel, arq, None
+    total = sons = 0
     for z in zips:
         try:
             pacote = zipfile.ZipFile(z)
@@ -853,7 +902,14 @@ def _sons_de(origem):
                     yield Path(z.name), None, f"caminho inseguro dentro do ZIP ({info.filename})"
                 elif info.file_size > MAX_MEMBRO_ZIP:
                     yield rel, None, f"grande demais ({info.file_size // 1024 // 1024} MB)"
+                elif info.file_size > max(10 * 1024 * 1024, MAX_COMPRESSAO * info.compress_size):
+                    yield rel, None, "compressão suspeita (ZIP malicioso?)"
+                elif total + info.file_size > MAX_TOTAL_ZIP or sons >= MAX_SONS_ZIP:
+                    yield rel, None, (f"limite da importação ({MAX_TOTAL_ZIP // 1024 ** 3} GB ou {MAX_SONS_ZIP} sons): "
+                                      "parei aqui; importe os outros ZIPs separados")
+                    return
                 else:
+                    total, sons = total + info.file_size, sons + 1
                     yield rel, (pacote, info), None
 
 
@@ -888,7 +944,9 @@ def importar_sons_soltos(biblioteca, origem, licenca, fonte, *, link=None, autor
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             for n, (rel, fonte_arq, erro) in enumerate(_sons_de(origem)):
                 if erro:
-                    problemas.append(f"{rel.as_posix()}: {erro}")
+                    # o limite vem primeiro: a tela mostra só os 5 primeiros avisos
+                    problemas.insert(0 if erro.startswith("limite da importação") else len(problemas),
+                                     f"{rel.as_posix()}: {erro}")
                     continue
                 arq = fonte_arq
                 try:

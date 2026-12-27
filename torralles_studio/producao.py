@@ -464,6 +464,16 @@ def _limpar_para_roteiro_novo(pasta):
                            "rode de novo") from None
 
 
+def _licenca_da_trilha(biblioteca, trilha, perfil=None):
+    """Licença da música passada em `--trilha`, se ela veio do acervo (K68: o aviso vai para a pasta do CapCut)."""
+    from .biblioteca import _hash
+
+    if biblioteca is None or not Path(trilha).is_file():
+        return None
+    ativo = biblioteca.obter(_hash(Path(trilha)), getattr(perfil, "id", perfil))
+    return {k: ativo.get(k) for k in ("hash", "licenca", "titulo")} if ativo else None
+
+
 def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesquisar=False, trilha=None, bpm=None,
                    cfg_montagem=None, aviso=None, refazer_roteiro=False, biblioteca=None, trilha_auto=True,
                    capcut=False, fatos=None, proporcao=None, conferir_voz=None, perfis_referencia=None,
@@ -785,6 +795,8 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
         "titulo": roteiro.get("titulo"), "cta": roteiro.get("cta"),
         "fotos_gratuitas": {k: v for k, v in fotos.items() if int(k) <= total},
         "trilha": musica,
+        "trilha_manual": (_licenca_da_trilha(biblioteca, trilha, perfil)
+                          if trilha and not musica and resultado.get("trilha") else None),
         "efeitos": sons,  # som de cada corte, com fonte e licença (D18)
         "sonoplastia": sonoplastia,  # K49: sons de ação e de fundo do roteiro, com fonte e licença
         "sons_faltando": sons_faltando,  # sons pedidos pelo roteiro sem arquivo no acervo (para o K50)
@@ -844,12 +856,13 @@ def produzir_video(roteador, loop, tema, pasta, *, duracao=30, perfil=None, pesq
     (pasta / "montagem.json").write_text(json.dumps(resultado, ensure_ascii=False, indent=2, default=str),
                                          encoding="utf-8")
     if capcut:
-        from .exportar import ErroExportacao, exportar_capcut
+        from .exportar import ErroExportacao, avisos_de_licenca, exportar_capcut
 
         avisar("== exportação para o CapCut")
         try:
             relatorio["capcut"] = str(exportar_capcut(resultado, pasta / "capcut", creditos=relatorio.get("creditos"),
-                                                      titulo=roteiro.get("titulo"), roteiro=roteiro))
+                                                      titulo=roteiro.get("titulo"), roteiro=roteiro,
+                                                      avisos=avisos_de_licenca(relatorio)))
         except (ErroExportacao, ErroProvedor, OSError) as e:  # o vídeo já está pronto: só avisa
             relatorio["capcut_erro"] = str(e)
             avisar(f"  ⚠ não deu para gerar a pasta do CapCut ({e}). Feche o CapCut se estiver com a pasta aberta "

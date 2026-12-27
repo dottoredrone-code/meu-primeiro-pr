@@ -42,7 +42,7 @@ class TestExportarCapCut(unittest.TestCase):
         roteiro = {"titulo": "Chá verde", "cta": "Siga para mais", "cenas": [
             {"clima": "alegre", "narracao": "O chá verde\n tem história.", "texto_tela": "Desde 2737 a.C."}, "lixo"]}
         destino = exportar_capcut(r, self.d / "capcut", creditos="Créditos:\n- Música por Bia", titulo="Chá verde",
-                                  roteiro=roteiro)
+                                  roteiro=roteiro, avisos=["Licença X: não redistribuir."])
         cenas = sorted((destino / "01_clipes").glob("*.mp4"))
         self.assertEqual([c.name for c in cenas], ["cena_01.mp4", "cena_02.mp4"])
         for c, tp in zip(cenas, r["tempos"]):  # cada clipe com a duração exata da cena (sem a sobra da transição)
@@ -53,8 +53,10 @@ class TestExportarCapCut(unittest.TestCase):
         leia = (destino / "LEIA-ME.txt").read_text(encoding="utf-8")
         self.assertIn("Importar legendas", leia)
         self.assertIn("Música por Bia", leia)
+        self.assertIn("- Licença X: não redistribuir.", leia)  # K68
         linha = json.loads((destino / "linha_do_tempo.json").read_text(encoding="utf-8"))
         self.assertEqual(len(linha["cenas"]), 2)
+        self.assertEqual(linha["avisos"], ["Licença X: não redistribuir."])
         # K33: o Claude monta no CapCut pelo navegador lendo clima, narração, título, CTA e créditos daqui
         self.assertEqual((linha["cenas"][0]["clima"], linha["cenas"][0]["narracao"]), ("alegre", "O chá verde tem história."))
         self.assertEqual(linha["cenas"][0]["texto_tela"], "Desde 2737 a.C.")  # o vídeo do Studio mostra: o CapCut também

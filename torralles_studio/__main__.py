@@ -191,6 +191,9 @@ def comando_acervo(args):
         else:
             print(f"✓ {'copiado' if r['copiado'] else 'já estava lá'}: {r['arquivo']}")
             print(f"  crédito em {Path(r['arquivo']).parent / 'creditos.txt'}: {r['credito']}")
+            if r["restricao"]:
+                print("  ⚠ pode entrar no vídeo, mas não circular solto: o nome dele foi para o .gitignore da pasta "
+                      "(se já estava no Git, tire com: git rm --cached).")
         return 0
     if args.hash or args.para:
         print("✗ hash e --para são só do 'acervo usar'", file=sys.stderr)
@@ -218,7 +221,8 @@ def comando_acervo(args):
             partes.append(f"energia {m['energia']:.2f}")
         if m.get("bpm"):
             partes.append(f"{m['bpm']:.0f} BPM")
-        print(f"· {i['titulo']} ({', '.join(partes)}) — {i['licenca']}, {i['fonte']}")
+        print(f"· {i['titulo']} ({', '.join(partes)}) — {i['licenca']}, {i['fonte']}"
+              + (f" ({i['restricao']})" if i["restricao"] else ""))
         print(f"  {i['arquivo']}")
     return 0
 
@@ -829,7 +833,7 @@ def comando_testar_voz(args, roteador):
 def comando_exportar_capcut(args):
     from pathlib import Path
 
-    from .exportar import ErroExportacao, exportar_capcut
+    from .exportar import ErroExportacao, avisos_de_licenca, exportar_capcut
     from .rede import ErroProvedor
 
     pasta = Path(args.pasta)
@@ -843,7 +847,8 @@ def comando_exportar_capcut(args):
         except (OSError, ValueError, AttributeError):
             roteiro = None
         destino = exportar_capcut(resultado, pasta / "capcut", creditos=rel.get("creditos"), titulo=rel.get("titulo"),
-                                  pasta_trabalho=trabalho, roteiro=roteiro if isinstance(roteiro, dict) else None)
+                                  pasta_trabalho=trabalho, roteiro=roteiro if isinstance(roteiro, dict) else None,
+                                  avisos=avisos_de_licenca(rel))
     except FileNotFoundError:
         print(f"✗ {pasta} não tem montagem.json: produza o vídeo primeiro (comando produzir)", file=sys.stderr)
         return 1

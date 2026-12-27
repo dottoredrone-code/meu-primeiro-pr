@@ -3,8 +3,8 @@
 Commits conferidos: 93b1db1 + ea09f65 (K65) e 3a9733a (K67). Suíte completa: 737 testes OK (3 pulados).
 Nada bloqueia. Pontos para a sessão do PC corrigir (do mais importante ao menor):
 
-**Situação em 26/12/2026 (PC):** resolvidos no K67 os pontos 1, 6, 8 e 10. Em aberto: 2, 3, 4, 5, 7 e 9, e a
-conferência do `License.pdf` do pacote.
+**Situação em 26/12/2026 (PC):** resolvidos no K67 os pontos 1, 6, 8 e 10. Resolvidos no K68 (spec 25): 2, 3, 4, 5, 7 e 9.
+O `License.pdf` do pacote foi conferido em 26/12 (spec 25). Nada em aberto.
 
 ## Médios
 1. **Nome da pasta decide a família do som.** `acervo.py`, `importar_sons_soltos` (~790): as palavras das pastas

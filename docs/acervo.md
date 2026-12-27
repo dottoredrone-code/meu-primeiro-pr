@@ -64,6 +64,18 @@ isso os arquivos ficam só em `dados/` (fora do Git) e o `acervo usar` só copia
    minutos: cada som é medido pelo FFmpeg. Importar de novo não duplica nada.
 3. Depois de importar, os ZIPs podem ir para o arquivo morto, se quiser liberar espaço (o acervo guarda a cópia).
 
+Limites de uma importação por ZIP (K68): 20 GB descompactados e 20.000 sons. Passou disso, ela para com um aviso e
+fica com o que já entrou: importe os outros ZIPs separados.
+
+### Sons com restrição e o Gemini (K68)
+- **Onde o aviso aparece:** na busca (`restricao` no `--json`, no MCP e no HTTP), no `acervo usar` e no `LEIA-ME.txt`
+  da pasta do CapCut. O vídeo pronto pode ser publicado; os sons soltos, não.
+- **O que envia o som do vídeo ao Gemini:** `avaliar-video`, `benchmark avaliar`, `analisar-referencia` com arquivo
+  do PC e `assistir` quando o Whisper local falta, falha ou não é o primeiro em `TRANSCRICAO_ORDEM` (com
+  `--sem-transcricao`, o `assistir` não envia nada). No plano grátis, o Google pode usar o que recebe para melhorar os produtos dele. Como a licença do Sonniss proíbe
+  treinar IA, prefira o plano pago do Gemini para avaliar vídeos com esses sons, ou avalie antes de pôr os sons
+  (`produzir --sem-efeitos --sem-sonoplastia`).
+
 ## Buscar
 ```
 python -m torralles_studio acervo buscar --tipo trilha --clima calmo --duracao 30 --json
@@ -74,7 +86,7 @@ Filtros:
   tabela `config/sons.toml`);
 - `--loop` e `--limite`. No MCP, `loop: false` tira os loops.
 
-Com `--json`, cada item vem com `hash`, `arquivo`, `medidas`, `licenca`, `fonte`, `autor` e `link`.
+Com `--json`, cada item vem com `hash`, `arquivo`, `medidas`, `licenca`, `restricao`, `fonte`, `autor` e `link`.
 
 ## Usar num projeto (Remotion, HyperFrames, CapCut…)
 ```
@@ -86,6 +98,8 @@ python -m torralles_studio acervo usar <hash> --para motion/remotion/public/sons
 - **Crédito:** a pasta ganha uma linha em `creditos.txt`, com título, autor, licença, fonte, link e se o crédito é
   obrigatório. A mesma linha nunca se repete. Leve essa linha para a descrição do vídeo quando ela disser
   "crédito obrigatório" (CC BY).
+- **Sons com restrição (Sonniss):** o arquivo copiado entra no `.gitignore` da pasta, para não ir ao GitHub, e o
+  `creditos.txt` anota o que a licença proíbe.
 - **Recusas:** item sem licença aceita e pasta de destino dentro de `dados/`.
 - **Agentes:** `--json` devolve o caminho copiado e a linha de crédito.
 

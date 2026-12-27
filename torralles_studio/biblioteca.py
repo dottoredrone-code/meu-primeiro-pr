@@ -32,7 +32,9 @@ LICENCAS = {
     "proprio":        {"nome": "Produção própria", "comercial": True, "credito": False},
     # K67, D29: uso comercial sem crédito; proíbe redistribuir os sons como sons e treinar IA (ficam só em dados/)
     "sonniss":        {"nome": "Licença Sonniss GDC (sem redistribuir os sons nem treinar IA)", "comercial": True,
-                       "credito": False},
+                       "credito": False,
+                       # K68: aparece na busca, na cópia e na pasta do CapCut
+                       "restricao": "não redistribuir o som solto nem usar para treinar IA"},
 }
 # Bloqueadas sempre, com o motivo (spec 11 e D2).
 BLOQUEADAS = {
@@ -97,6 +99,11 @@ def conferir_licenca(licenca):
         raise ErroLicenca(f"licença {licenca!r} desconhecida: confira antes de usar "
                           f"(aceitas: {', '.join(sorted(LICENCAS))})")
     return codigo, LICENCAS[codigo]
+
+
+def restricao(licenca):
+    """O que a licença proíbe mesmo com uso comercial liberado (K68), ou None."""
+    return LICENCAS.get(licenca, {}).get("restricao")
 
 
 def _etiqueta(t):

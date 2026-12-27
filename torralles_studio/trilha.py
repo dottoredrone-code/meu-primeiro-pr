@@ -168,7 +168,7 @@ def trilhas_do_acervo(biblioteca, clima, duracao_video, *, perfil=None, evitar=(
     melhor = _nota_acervo(lista[0], clima, duracao_video)
     perto = [a for a in lista if _nota_acervo(a, clima, duracao_video) <= melhor + folga]
     tema = str((roteiro or {}).get("titulo") or (roteiro or {}).get("tema") or
-               " ".join(str(c.get("fala") or c.get("texto") or "") for c in (roteiro or {}).get("cenas", [])[:2]))
+               " ".join(str(c.get("narracao") or "") for c in (roteiro or {}).get("cenas", [])[:2]))
     inicio = int(hashlib.sha256(tema.encode("utf-8")).hexdigest(), 16) % len(perto)
     escolhidas = perto[inicio:] + perto[:inicio]
     return escolhidas + [a for a in lista if a not in perto]
