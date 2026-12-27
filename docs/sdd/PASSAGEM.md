@@ -1,4 +1,4 @@
-# Passagem de bastão — Torralles Studio (atualizada em 17/11/2026)
+# Passagem de bastão — Torralles Studio (atualizada em 26/12/2026)
 
 Leia este arquivo antes de continuar. O trabalho vinha numa sessão na nuvem e continua numa sessão local no PC
 do Diego (`C:\Users\Oem\meu-primeiro-pr`, branch **`claude/multi-model-integration-app-g1697x`**).
@@ -17,6 +17,31 @@ Leia também `CLAUDE.md`, `KANBAN.md`, `docs/sdd/decisoes.md` e o fim de `docs/s
   PR só se o Diego pedir. Rodapé dos commits:
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` e
   `Claude-Session: https://claude.ai/code/session_01NAT84JQjJ937ynY1rQbLgm`.
+
+## Onde paramos (26/12/2026) — leia esta parte primeiro
+O Diego pediu para centralizar o Studio em um chat só. Rodapé atual dos commits:
+`Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
+
+**Feito e verificado por agente:** K65, K67 e K68. Suíte: 768 testes sem falha. O pacote Sonniss GDC 2026 foi importado:
+295 dos 347 sons. O acervo está só no PC (`dados/`): 10 trilhas, 51 efeitos, 179 sonoplastias e 95 ambientes.
+Cópia do banco de antes da importação: `dados/torralles-antes-sonniss-20261226-2222.db`.
+
+**Defeitos achados no uso real, ainda sem correção (sugestão de cartão K69, falta o ok do Diego):**
+1. A medição de volume e energia (`acervo.py`) usa o som a 4 kHz e perde os agudos. Dos 7 sons recusados como "quase em
+   silêncio", 5 foram testados e pelo menos 2 têm volume normal no original (insetos da selva: média -21,6 dB; brilho de
+   botão: -23,0 dB). Outros sons agudos podem ter ficado com energia baixa demais. Depois de corrigir: medir de novo e
+   reimportar os recusados (lista em `dados/biblioteca/importacao-avisos.txt`).
+2. `escolher_sons` escolhe mal alguns pedidos: "fogueira" → whoosh de fogo com rosnado de monstro; "trem passando" →
+   caminhão; "passos na madeira" → estação de metrô. "Chuva na janela", "multidão conversando" e "sinos de igreja" foram bem.
+Até corrigir, conferir os sons de fundo e de ação antes de publicar um vídeo novo.
+
+**Pendente, nesta ordem:** K69 (se aprovado) → teste de voz com o Gemini (cerca de US$ 0,01, perguntar antes) → vídeo do
+chá verde com a voz escolhida, para o Diego aprovar (K32) → régua medida → benchmark (K31) → teste real com o Ops e o Hermes.
+- **Com o Diego:** trilhas para os climas curioso e reflexivo (K50); ok para instalar o Stable Audio, 4 a 5 GB (K66).
+- **ZIPs do Sonniss** (`dados/sonniss/`, 7 GB): manter até o K69; depois podem sair do disco C:.
+
+**Só na pasta do PC, nunca commitar:** a remoção de `calculadora.py`, o `.claude/launch.json` e a "Camada 10" do `KANBAN.md`
+(pesquisa sem aprovação). O `KANBAN.md` vai para o commit sem essa parte.
 
 ## Onde paramos (17/11/2026)
 - **Feito e verificado:** K21 (trilha e efeitos nos cortes), K22/K32 (pico, fotos que combinam com a cena), K34
