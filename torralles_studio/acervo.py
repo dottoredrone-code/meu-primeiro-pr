@@ -41,6 +41,7 @@ _PALAVRAS_CLIMA = {
 }
 NIVEIS_ENERGIA = ("baixa", "media", "alta")
 ORIENTACOES = ("vertical", "horizontal", "quadrado")
+TAXA_MEDIR_HZ = 22050   # até 11 kHz: a 4 kHz, insetos, sinos e brilhos pareciam silêncio (K69)
 SEGUNDOS_MEDIDOS = 60   # lê no máximo 1 min do áudio (a duração real vem do ffprobe)
 PRAZO_MEDIR_S = 120
 
@@ -80,12 +81,12 @@ def _duracao(dados):
 def _energia_audio(arquivo):
     """(energia 0–1, rms por janela de 10 ms) dos primeiros 60 s. Silêncio → ErroProvedor."""
     proc = ff.rodar(["ffmpeg", "-nostdin", "-v", "error", "-t", str(SEGUNDOS_MEDIDOS), "-i", str(arquivo), "-ac", "1",
-                     "-ar", "4000", "-f", "s16le", "-"], prazo=PRAZO_MEDIR_S, binario=True)
+                     "-ar", str(TAXA_MEDIR_HZ), "-f", "s16le", "-"], prazo=PRAZO_MEDIR_S, binario=True)
     if proc.returncode != 0 or not proc.stdout:
         raise ErroProvedor("não consegui ler o áudio")
     amostras = array.array("h")
     amostras.frombytes(proc.stdout[: len(proc.stdout) // 2 * 2])
-    passo = 40
+    passo = TAXA_MEDIR_HZ // 100
     janelas = [math.sqrt(sum(x * x for x in amostras[i:i + passo]) / passo) / 32768
                for i in range(0, len(amostras) - passo + 1, passo)]
     if not janelas or max(janelas) <= 0:
@@ -596,6 +597,49 @@ def atualizar(biblioteca, *, medir_arquivo=medir):
     for licenca, fonte, link in sorted(fontes, key=lambda f: (f[0], f[1], f[2] or "")):
         anotar_licenca(biblioteca, licenca, fonte, link=link)
     return {"atualizados": atualizados, "pulados": pulados}
+
+
+def medir_de_novo(biblioteca, *, medir_arquivo=medir):
+    """Mede de novo a energia e o loop de todos os áudios do acervo (K69: a medição passou a ouvir os agudos).
+
+    A etiqueta de energia corrigida à mão no painel (K48) fica: é a que não bate com a medida antiga. Arquivo que
+    falhar fica como está. Devolve {"medidos": n, "mudaram": [(titulo, antes, depois)], "loops": n,
+    "pulados": [(titulo, motivo)]}.
+    """
+    linhas = biblioteca.con.execute(
+        "SELECT l.hash, l.perfil FROM ativo_perfil l JOIN ativos a ON a.hash = l.hash WHERE a.tipo = 'audio' "
+        "ORDER BY a.id, l.perfil").fetchall()
+    medidos, loops, mudaram, pulados, vistos = 0, 0, [], [], set()
+    for linha in linhas:
+        digest = linha["hash"]
+        if digest in vistos:
+            continue
+        ativo = biblioteca.obter(digest, linha["perfil"] or None)
+        if not ativo or not any(t.startswith("tipo-") for t in ativo["tags"]):
+            continue  # licença não aceita, ou fora do acervo neste perfil
+        vistos.add(digest)
+        titulo = ativo.get("titulo") or digest[:12]
+        try:
+            novas = medir_arquivo(biblioteca.caminho(ativo), "ambiente")  # sem o BPM, que não muda
+        except (OSError, ErroProvedor) as e:
+            pulados.append((titulo, str(e)))
+            continue
+        antigas = ativo.get("medidas") or {}
+        antes, depois = nivel_energia(antigas.get("energia")), nivel_energia(novas["energia"])
+        biblioteca.gravar_medidas(digest, {**antigas, "energia": novas["energia"], "loop": novas["loop"]})
+        medidos += 1
+        etiqueta = {t[8:] for t in ativo["tags"] if t.startswith("energia-")}
+        if len(etiqueta) != 1 or etiqueta == {antes}:  # duas etiquetas são sobra de reimportação, não correção
+            if etiqueta != {depois}:
+                biblioteca.trocar_etiquetas(digest, lambda t: t.startswith("energia-"), [f"energia-{depois}"])
+                mudaram.append((titulo, antes, depois))
+        tinha = "loop" in ativo["tags"]
+        do_nome = "loop" in _palavras_do_titulo(titulo) or (tinha and antigas.get("loop") is False)  # ou da pasta
+        loop = novas["loop"] or do_nome
+        if loop != tinha:
+            loops += 1
+            biblioteca.trocar_etiquetas(digest, lambda t: t == "loop", ["loop"] if loop else [])
+    return {"medidos": medidos, "mudaram": mudaram, "loops": loops, "pulados": pulados}
 
 
 def faltando(biblioteca, saidas="saidas", *, perfil=None):

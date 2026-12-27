@@ -11,21 +11,57 @@ lista = ["a", "o", "as", "os", "um", "uma", "uns", "umas", "de", "do", "da", "do
 [ambientes]
 lista = ["chuva", "trovao", "tempestade", "vento", "mar", "ondas", "praia", "rio", "cachoeira", "floresta", "mata",
          "noite", "grilos", "cidade", "transito", "rua", "cafeteria", "restaurante", "escritorio", "multidao",
-         "pessoas", "conversa", "cozinha", "fazenda"]
+         "pessoas", "conversa", "cozinha", "fazenda", "fogueira", "geladeira", "fogos", "passaros"]
+
+# Sons só de ação: nunca usam um som de fundo, mesmo que o nome dele tenha a palavra ("Metro Station… Footsteps").
+[so_acao]
+lista = ["passos", "passo", "porta", "batida", "xicara", "caneca", "copo", "prato", "colher", "garrafa", "gole", "papel",
+         "pagina", "livro", "teclado", "digitando", "clique", "mouse", "campainha", "notificacao", "camera", "foto",
+         "chave", "fosforo", "tiro", "latido"]
+
+# Um som com uma destas palavras no nome ou na pasta não entra, a não ser que o roteiro peça por ela.
+[estranhos]
+lista = ["monster", "monsters", "growl", "creature", "creatures", "roar", "zombie", "orc", "gore", "blood", "magic",
+         "spell", "laser", "whoosh", "swoosh", "scifi", "spaceship", "robot", "hitech", "cartoon", "toon"]
+
+# Nomes que enganam: a palavra pedida → o que não pode estar no título ("music box" = as duas palavras juntas).
+[confusoes]
+agua = ["polo", "fire"]
+xicara = ["holder"]
+copo = ["holder"]
+chuva = ["hail"]
+explosao = ["fireworks"]
+vento = ["music box", "chime", "church"]
+motor = ["crane", "boat"]
+telefone = ["falling"]
+
+# Verbos: também são traduções. Pedido com um destes só aceita som de fundo se o verbo estiver no título.
+[verbos]
+batida = ["knock", "knocking", "hit", "heartbeat"]
+passando = ["passing", "pass", "passby"]
+abrindo = ["opening", "open"]
+fechando = ["closing", "close", "shut"]
+batendo = ["hit", "knock", "bang", "slam"]
+quebrando = ["breaking", "break", "shatter", "smash"]
+virando = ["turning", "turn", "flip", "flicking"]
+servindo = ["pouring", "pour"]
+latindo = ["barking", "bark"]
+miando = ["meow"]
+fervendo = ["boiling", "boil"]
+pingando = ["dripping", "drip"]
+caindo = ["falling", "drop"]
 
 [termos]
 # ações (sonoplastia)
 passos = ["footsteps", "footstep", "steps", "walking"]
 passo = ["footstep", "footsteps", "step"]
 porta = ["door"]
-batida = ["knock", "knocking", "hit"]
 xicara = ["cup", "mug", "teacup"]
 caneca = ["mug", "cup"]
 cafe = ["coffee"]
 cha = ["tea"]
 chaleira = ["kettle"]
 agua = ["water"]
-servindo = ["pour", "pouring"]
 servido = ["pour", "pouring"]
 derramando = ["pour", "pouring", "spill"]
 gole = ["sip", "gulp"]
@@ -42,7 +78,7 @@ digitando = ["typing", "keyboard"]
 clique = ["click"]
 mouse = ["click", "mouse"]
 celular = ["phone", "notification"]
-telefone = ["phone", "ring"]
+telefone = ["phone", "telephone", "ring"]
 notificacao = ["notification", "ping"]
 campainha = ["doorbell", "bell"]
 sino = ["bell"]
@@ -57,6 +93,13 @@ risada = ["laugh", "laughter"]
 respiracao = ["breath", "breathing"]
 coracao = ["heartbeat", "heart"]
 batimentos = ["heartbeat"]
+monstro = ["monster", "creature", "growl"]
+rugido = ["roar", "growl"]
+magia = ["magic", "spell"]
+robo = ["robot"]
+crepitando = ["crackling", "crackle"]
+conversando = ["chatter", "talking", "walla"]
+igreja = ["church"]
 carro = ["car"]
 motor = ["engine", "motor"]
 buzina = ["horn"]

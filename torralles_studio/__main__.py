@@ -175,6 +175,14 @@ def comando_acervo(args):
     from .config import carregar_biblioteca
 
     bib = carregar_biblioteca(args.config)
+    if args.mais and args.acao != "testar-sons":
+        print(f"✗ argumento a mais: {args.mais[0]}", file=sys.stderr)
+        return 1
+    if args.medir_de_novo and args.acao != "atualizar":
+        print("✗ --medir-de-novo é só do 'acervo atualizar'", file=sys.stderr)
+        return 1
+    if args.acao == "testar-sons":
+        return _testar_sons(args, bib)
     if args.acao in ("atualizar", "faltando", "abastecer"):
         return _comando_acervo_k65(args, bib)
     if args.acao == "usar":
@@ -227,17 +235,57 @@ def comando_acervo(args):
     return 0
 
 
+def _testar_sons(args, bib):
+    """acervo testar-sons "fogueira" "trem passando": o que o `produzir` escolheria para cada pedido (K69)."""
+    import json as _json
+
+    from .sonoplastia import escolher_sons
+
+    pedidos = [p for p in (args.hash, *args.mais) if p and p.strip()]
+    if not pedidos:
+        print('✗ use: acervo testar-sons "fogueira" "passos na madeira"', file=sys.stderr)
+        return 1
+    saida = []
+    for pedido in pedidos:
+        escolhas, _ = escolher_sons(bib, [[pedido]])
+        som = escolhas[0][0] if escolhas[0] else None
+        ativo = som["ativo"] if som else {}
+        saida.append({"pedido": pedido, "tipo": som and som["tipo"], "titulo": ativo.get("titulo"),
+                      "duracao_s": (ativo.get("medidas") or {}).get("duracao_s"), "hash": ativo.get("hash"),
+                      "arquivo": som and som["arquivo"]})
+    if args.json:
+        print(_json.dumps(saida, ensure_ascii=False, indent=2))
+        return 0
+    for s in saida:
+        if s["titulo"] is None:
+            print(f"· {s['pedido']}: faltando (a cena fica sem esse som)")
+        else:
+            dur = f", {s['duracao_s']:.1f} s" if s["duracao_s"] is not None else ""
+            print(f"· {s['pedido']}: {s['titulo']} ({s['tipo']}{dur})")
+    return 0
+
+
 def _comando_acervo_k65(args, bib):
     """acervo atualizar · faltando · abastecer (K65, spec 24)."""
     import json as _json
 
-    from .acervo import ErroAcervo, abastecer, atualizar, faltando
+    from .acervo import ErroAcervo, abastecer, atualizar, faltando, medir_de_novo
 
     if args.acao == "atualizar":
         r = atualizar(bib)
         print(f"✓ {len(r['atualizados'])} itens antigos medidos e etiquetados no acervo")
         for titulo, motivo in r["pulados"]:
             print(f"  · {titulo}: {motivo}")
+        if args.medir_de_novo:
+            r = medir_de_novo(bib)
+            print(f"✓ {r['medidos']} áudios medidos de novo; {len(r['mudaram'])} mudaram de energia e "
+                  f"{r['loops']} de loop")
+            for titulo, antes, depois in r["mudaram"][:40]:
+                print(f"  · {titulo}: {antes or 'sem medida'} → {depois}")
+            if len(r["mudaram"]) > 40:
+                print(f"  … e mais {len(r['mudaram']) - 40}")
+            for titulo, motivo in r["pulados"]:
+                print(f"  ⚠ {titulo}: {motivo} (ficou como estava)")
         return 0
     if args.acao == "faltando":
         r = faltando(bib, args.saidas)
@@ -1060,9 +1108,14 @@ def main(argv=None):
     s.add_argument("--autor", help="autor (obrigatório em CC BY)")
     s.add_argument("--arquivo-licenca", help="texto da licença da fonte, para guardar uma cópia (D18)")
     s = sub.add_parser("acervo", help="busca no acervo (K47) e copia um item com o crédito (usar, K48)")
-    s.add_argument("acao", choices=["buscar", "usar", "atualizar", "faltando", "abastecer"],
-                   help="atualizar: mede os itens antigos; faltando: lista de compras; abastecer: Openverse (K65)")
-    s.add_argument("hash", nargs="?", help="usar: hash do item (inteiro ou os 12 primeiros caracteres)")
+    s.add_argument("acao", choices=["buscar", "usar", "atualizar", "faltando", "abastecer", "testar-sons"],
+                   help="atualizar: mede os itens antigos; faltando: lista de compras; abastecer: Openverse (K65); "
+                        "testar-sons: o som que cada pedido do roteiro pegaria (K69)")
+    s.add_argument("hash", nargs="?", help="usar: hash do item (inteiro ou os 12 primeiros caracteres); "
+                                           "testar-sons: o primeiro pedido")
+    s.add_argument("mais", nargs="*", help="testar-sons: outros pedidos")
+    s.add_argument("--medir-de-novo", action="store_true",
+                   help="atualizar: mede de novo a energia e o loop de todos os áudios (K69)")
     s.add_argument("--para", help="usar: pasta do projeto (ex.: motion/remotion/public/sons)")
     s.add_argument("--tipo", choices=["trilha", "efeito", "sonoplastia", "ambiente", "imagem", "video"])
     s.add_argument("--clima", choices=["calmo", "alegre", "epico", "tenso", "inspirador", "curioso", "reflexivo"])

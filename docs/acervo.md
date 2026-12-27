@@ -44,6 +44,8 @@ dados/acervo-entrada/
   autor e o link. O Jamendo fica de fora (D29). Serve para `efeito`, `sonoplastia` e `ambiente`; trilhas, só à mão.
 - **`acervo atualizar`**: mede e etiqueta o que entrou antes do acervo (sons do `importar-sons` antigo e trilhas
   baixadas pelo `produzir`). Não baixa nada. As trilhas do Jamendo ficam guardadas, mas sem uso (D29).
+  Com **`--medir-de-novo`**, mede outra vez a energia e o loop de todos os áudios (K69). A energia que você corrigiu no
+  painel fica como está.
 
 ### Pacote Sonniss GDC (K67)
 Licença lida em 22/12/2026: uso comercial (inclusive vídeos monetizados), sem crédito obrigatório. **Proíbe**
@@ -122,4 +124,11 @@ A aba **Biblioteca** filtra por tipo do acervo, clima, energia e duração, e mo
   entra, e o "Refazer" do painel nunca volta a uma trilha já recusada.
 - **Efeitos dos cortes:** pela família do som no nome (whoosh, impacto, pop, brilho, sino, glitch) e pelo clima da
   cena que entra, girando entre os sons da família.
-- **Sonoplastia e ambiente:** pelos sons que o roteiro pede (K49).
+- **Sonoplastia e ambiente:** pelos sons que o roteiro pede (K49). O som pedido precisa estar no nome do arquivo; se só
+  houver um som duvidoso, a cena fica sem ele e o pedido aparece no `acervo faltando` (K69). Para ver a escolha sem
+  produzir o vídeo:
+  ```
+  python -m torralles_studio acervo testar-sons "fogueira" "trem passando" "passos na madeira"
+  ```
+  Escolheu errado? Ajuste `config/sons.toml`: `[termos]` traduz, `[estranhos]` e `[confusoes]` barram, `[so_acao]`
+  nunca usa som de fundo e `[verbos]` são as ações.
