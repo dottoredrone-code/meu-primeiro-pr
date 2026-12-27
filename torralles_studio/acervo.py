@@ -220,6 +220,8 @@ def importar_pasta(biblioteca, pasta, tipo, licenca, fonte, *, clima=None, link=
     Devolve (importados, problemas). Licença recusada: nada entra (lança ErroLicenca antes de abrir a pasta).
     """
     if tipo == "som":
+        if clima is not None:
+            raise ErroAcervo("--clima não vale com --tipo som: o clima vem do nome de cada som")
         return importar_sons_soltos(biblioteca, pasta, licenca, fonte, link=link, autor=autor, perfil=perfil,
                                     arquivo_licenca=arquivo_licenca, medir_arquivo=medir_arquivo)
     if tipo == "auto":
@@ -683,19 +685,75 @@ def abastecer(roteador, biblioteca, tipo, palavras, *, quantos=2, perfil=None, b
 
 # ------------------------------------------------------------------ pacotes de sons (K67, Sonniss GDC)
 
-# Palavras que indicam som de fundo (ambiente) em nomes de pacotes profissionais.
-PALAVRAS_AMBIENTE = {"ambience", "ambiences", "ambient", "amb", "atmos", "atmosphere", "atmo", "roomtone",
-                     "background", "bg", "drone", "rain", "wind", "forest", "city", "traffic", "crowd", "night",
-                     "birds", "ocean", "waves", "river", "interior", "exterior", "nature", "urban", "chuva",
-                     "vento", "cidade", "floresta"}
+# Som de fundo (ambiente) em nomes de pacotes profissionais: FUNDO_CERTO basta sozinho, até no nome da pasta;
+# FUNDO_PROVAVEL, na pasta, só vale acima de 10 s ("wind chime" e "car interior door" curtos são sons de ação).
+FUNDO_CERTO = {"ambience", "ambiences", "ambiance", "ambient", "ambiente", "amb", "atmos", "atmosphere",
+               "atmospheres", "atmo", "roomtone", "background", "backgrounds", "bg", "drone"}
+FUNDO_PROVAVEL = {"rain", "wind", "forest", "city", "traffic", "crowd", "night", "birds", "ocean", "waves", "river",
+                  "nature", "urban", "storm", "rainstorm", "thunderstorm", "thunder", "chuva", "vento", "cidade",
+                  "floresta"}
+FUNDO_LONGO = {"interior", "exterior"}  # só em som com mais de 10 s
+# Música fica de fora (pelo nome da pasta, só acima de 10 s: "Acme Music" pode ser a editora):
+# a trilha entra pelo `--tipo trilha`, que mede BPM e voz.
+PALAVRAS_MUSICA = {"music", "musica", "musicas", "musical", "musc", "stinger", "stingers", "soundtrack"}
+MUSICA_LONGA = {"beat", "beats", "bpm", "lofi"}  # só acima de 10 s ("heart beat" curto não é música)
+_NAO_E_AMB = ("ambul", "amber", "ambus", "ambit", "ambig", "ambid", "ambiv", "ambl", "ambro", "ambass")  # inglês
 MAX_MEMBRO_ZIP = 500 * 1024 * 1024  # um som de pacote maior que isso não é um som de efeito ou ambiente
 DURACAO_MAX_AMBIENTE = 600
 
 
-def tipo_do_som(palavras, medidas):
-    """Efeito, sonoplastia ou ambiente pelo nome e pela duração; None se não der para saber (fica de fora).
+_COLADAS = re.compile(  # onde separar: aA, AAa ("AMBForest"), a1 e 1a
+    r"(?<=[a-zà-ÿ])(?=[A-ZÀ-Ý])|(?<=[A-ZÀ-Ý])(?=[A-ZÀ-Ý][a-zà-ÿ])"
+    r"|(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])")
 
-    Até 3 s com nome de efeito (whoosh, impacto…) → efeito; som de fundo pelo nome e com 8 s ou mais → ambiente;
+
+def _palavras_do_som(*partes):
+    """Palavras de cada parte do caminho, também separadas quando vêm coladas: "Whoosh01", "RainHeavy", "AMBForest".
+
+    "BOOM Library" / "BOOM_LIB" é a editora, não uma explosão: a palavra "boom" sai."""
+    todas = []
+    for parte in partes:
+        solto = _COLADAS.sub(" ", parte)
+        palavras = [p for t in (parte, solto) for p in _etiqueta(t).split("-") if p and not p.isdigit()]
+        if {"library", "lib"} & set(palavras):
+            palavras = [p for p in palavras if p != "boom"]
+        if "whsh" in palavras:  # código UCS de whoosh
+            palavras.append("whoosh")
+        todas += palavras
+    return list(dict.fromkeys(todas))
+
+
+def _e_musica(palavras, dur):
+    palavras = list(palavras)
+    if ("music", "box") in zip(palavras, palavras[1:]):  # caixinha de música é um objeto
+        palavras = [p for p in palavras if p != "music"]
+    longa = dur > 10 and not _fundo_certo(set(palavras))  # "HeartBeat Ambience" é ambiente
+    return bool(set(palavras) & (PALAVRAS_MUSICA | MUSICA_LONGA if longa else PALAVRAS_MUSICA))
+
+
+def _fundo_certo(palavras):
+    return bool(palavras & FUNDO_CERTO) or any(  # "AMBForest", "ATMOSCity" (estilo UCS), não "ambulance"
+        p.startswith(("amb", "atmos")) and not p.startswith(_NAO_E_AMB) for p in palavras)
+
+
+def _com_singular(palavras):
+    """Soma o singular das palavras conhecidas ("whooshes" → "whoosh") e junta "room tone"."""
+    from .efeitos import FAMILIAS
+
+    conhecidas = set().union(*FAMILIAS.values()) | FUNDO_CERTO | FUNDO_PROVAVEL
+    palavras = list(palavras)
+    extras = [s for p in palavras for s in (p.removesuffix("s"), p.removesuffix("es")) if s != p and s in conhecidas]
+    if ("room", "tone") in zip(palavras, palavras[1:]):
+        extras.append("roomtone")
+    return list(dict.fromkeys(palavras + extras))
+
+
+def tipo_do_som(palavras, medidas, pasta=()):
+    """Efeito, sonoplastia ou ambiente pelo nome do arquivo e pela duração; None = fica de fora.
+
+    `pasta`: palavras das pastas e do ZIP. Quase sempre é o nome da editora ("BOOM Library"), por isso nunca decide
+    que um som é efeito: só tira música e confirma o som de fundo, e só em som com mais de 10 s.
+    Até 3 s com nome de efeito (whoosh, impacto…) → efeito; som de fundo com 8 s ou mais → ambiente;
     até 10 s → sonoplastia; mais longo sem nome de fundo → None (pode ser música ou som desenhado longo).
     """
     from .efeitos import FAMILIAS
@@ -703,16 +761,47 @@ def tipo_do_som(palavras, medidas):
     dur = (medidas or {}).get("duracao_s")
     if dur is None:
         return None
-    palavras = set(palavras)
-    fundo = bool(palavras & PALAVRAS_AMBIENTE) or any(p.startswith(("amb", "atmos")) and not p.startswith("ambul")
-                                                    for p in palavras)  # "AMBForest" (estilo UCS), não "ambulance"
-    if dur <= 3 and palavras & set().union(*FAMILIAS.values()):
+    if _e_musica(palavras, dur):
+        return None
+    palavras, pasta = set(_com_singular(palavras)), set(_com_singular(pasta))
+    de_efeito = bool(palavras & set().union(*FAMILIAS.values()))
+    if dur <= 3 and de_efeito:
         return "efeito"
-    if dur >= 8 and fundo:
-        return "ambiente" if dur <= DURACAO_MAX_AMBIENTE else None
-    if dur <= 10:
-        return "sonoplastia"
-    return None
+    if dur > 10:
+        if pasta & PALAVRAS_MUSICA and not _fundo_certo(palavras):
+            return None
+        fundo = (_fundo_certo(palavras) or palavras & (FUNDO_PROVAVEL | FUNDO_LONGO)
+                 or pasta & (FUNDO_CERTO | FUNDO_PROVAVEL))
+        return "ambiente" if fundo and dur <= DURACAO_MAX_AMBIENTE else None
+    if dur >= 8 and (_fundo_certo(palavras) or (palavras & FUNDO_PROVAVEL and not de_efeito)):
+        return "ambiente"
+    return "sonoplastia"
+
+
+def _etiquetas_do_som(rel, tipo, medidas, ja=(), do_zip=False):
+    """Etiquetas pelo nome do arquivo; as palavras das pastas entram só para a busca, sem as que mudariam a escolha
+    dos cortes ("BOOM Library" não faz de tudo um impacto) nem o clima ("Epic Stock Media" não é épico).
+
+    `ja`: etiquetas que o som já tem no acervo. O tipo, o clima e a energia dele valem: dois tipos ou dois climas no
+    mesmo som confundem a busca. `do_zip`: a 1ª pasta é o nome do ZIP, igual em todos os sons, e não vira etiqueta."""
+    from .efeitos import FAMILIAS
+
+    do_nome = _com_singular(_palavras_do_som(rel.stem))
+    tags, _ = etiquetas(Path(rel.name), Path("."), tipo, medidas, clima=clima_do_nome(do_nome))
+    if "boom" not in do_nome:
+        tags = [t for t in tags if t != "boom"]
+    tags += do_nome
+    if any(t.startswith("tipo-") and t != f"tipo-{tipo}" for t in ja) or (tipo != "efeito" and "efeito" in ja):
+        tags = [t for t in tags if t != "efeito" and not t.startswith(("tipo-", "som-"))]
+    for grupo in ("clima-", "energia-"):
+        if any(t.startswith(grupo) for t in ja):
+            tags = [t for t in tags if not t.startswith(grupo)]
+    fora = set().union(*_PALAVRAS_CLIMA.values()) | {"efeito", "trilha", "loop"}
+    pastas = rel.parent.parts[1:] if do_zip else rel.parent.parts
+    if tipo == "efeito" or "efeito" in ja:
+        fora |= set().union(*FAMILIAS.values())
+    da_pasta = [p for p in _com_singular(_palavras_do_som(*pastas)) if p not in fora]
+    return list(dict.fromkeys(tags + da_pasta))
 
 
 def _membro_seguro(nome):
@@ -720,29 +809,48 @@ def _membro_seguro(nome):
     return bool(partes) and not nome.startswith(("/", "\\")) and ".." not in partes and ":" not in partes[0]
 
 
+def _lixo_do_mac(rel):
+    return rel.name.startswith("._") or "__MACOSX" in rel.parts
+
+
 def _sons_de(origem):
     """(caminho relativo, abrir) de cada áudio da pasta, das subpastas e dos ZIPs dentro dela (ou de um ZIP)."""
+    import struct
     import zipfile
 
     origem = Path(origem)
     zips = [origem] if origem.is_file() and origem.suffix.lower() == ".zip" else \
-        sorted(z for z in origem.rglob("*.zip") if z.is_file()) if origem.is_dir() else []
+        sorted(z for z in origem.rglob("*") if z.suffix.lower() == ".zip" and z.is_file()
+               and not _lixo_do_mac(z.relative_to(origem))) \
+        if origem.is_dir() else []
     if origem.is_dir():
-        for arq in sorted(a for a in origem.rglob("*") if a.is_file() and a.suffix.lower() in TIPOS["audio"]):
-            yield arq.relative_to(origem), arq, None
+        for arq in sorted(a for a in origem.rglob("*") if a.is_file()):
+            rel, sufixo = arq.relative_to(origem), arq.suffix.lower()
+            if _lixo_do_mac(rel):
+                continue
+            if sufixo in (".aif", ".aiff"):
+                yield rel, None, f"formato {sufixo} não é lido (converta para WAV)"
+            elif sufixo in TIPOS["audio"]:
+                yield rel, arq, None
     for z in zips:
         try:
             pacote = zipfile.ZipFile(z)
-        except (zipfile.BadZipFile, OSError) as e:
+        except (zipfile.BadZipFile, OSError, NotImplementedError, ValueError, struct.error) as e:
             yield Path(z.name), None, f"ZIP ilegível: {e}"
             continue
         with pacote:
             for info in pacote.infolist():
-                if info.is_dir() or Path(info.filename).suffix.lower() not in TIPOS["audio"]:
-                    continue
                 rel = Path(z.stem) / Path(info.filename.replace("\\", "/"))
+                sufixo = rel.suffix.lower()
+                if info.is_dir() or _lixo_do_mac(rel):
+                    continue
+                if sufixo in (".zip", ".aif", ".aiff"):
+                    yield rel, None, f"formato {sufixo} não é lido (descompacte ou converta para WAV)"
+                    continue
+                if sufixo not in TIPOS["audio"]:
+                    continue
                 if not _membro_seguro(info.filename):
-                    yield rel, None, "caminho inseguro dentro do ZIP"
+                    yield Path(z.name), None, f"caminho inseguro dentro do ZIP ({info.filename})"
                 elif info.file_size > MAX_MEMBRO_ZIP:
                     yield rel, None, f"grande demais ({info.file_size // 1024 // 1024} MB)"
                 else:
@@ -754,10 +862,11 @@ def importar_sons_soltos(biblioteca, origem, licenca, fonte, *, link=None, autor
     """`--tipo som`: pasta (com subpastas e ZIPs) ou um ZIP de pacote de sons. Cada som vira efeito, sonoplastia
     ou ambiente pelo nome e pela duração (`tipo_do_som`). Os ZIPs são lidos sem descompactar no disco: cada som
     passa por um arquivo temporário e só a cópia do acervo fica. Devolve (importados, problemas)."""
+    import lzma
     import shutil as _shutil
     import tempfile
 
-    conferir_licenca(licenca)
+    codigo, _ = conferir_licenca(licenca)
     if arquivo_licenca:
         _conferir_arquivo_licenca(arquivo_licenca)
     origem = Path(origem)
@@ -769,10 +878,15 @@ def importar_sons_soltos(biblioteca, origem, licenca, fonte, *, link=None, autor
     from .biblioteca import _hash
 
     importados, problemas = [], []
-    erros_zip = (zipfile.BadZipFile, NotImplementedError, RuntimeError, zlib.error, EOFError)
+    erros_zip = (zipfile.BadZipFile, NotImplementedError, RuntimeError, zlib.error, lzma.LZMAError, EOFError)
     try:
-        with tempfile.TemporaryDirectory() as tmp:
-            for rel, fonte_arq, erro in _sons_de(origem):
+        from compression.zstd import ZstdError  # Python 3.14+ lê ZIP com zstd
+        erros_zip += (ZstdError,)
+    except ImportError:
+        pass
+    try:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            for n, (rel, fonte_arq, erro) in enumerate(_sons_de(origem)):
                 if erro:
                     problemas.append(f"{rel.as_posix()}: {erro}")
                     continue
@@ -780,7 +894,7 @@ def importar_sons_soltos(biblioteca, origem, licenca, fonte, *, link=None, autor
                 try:
                     if isinstance(fonte_arq, tuple):
                         pacote, info = fonte_arq
-                        arq = Path(tmp) / f"som{Path(info.filename).suffix.lower()}"
+                        arq = Path(tmp) / f"som{n}{Path(info.filename).suffix.lower()}"
                         try:
                             with pacote.open(info) as de, open(arq, "wb") as para:
                                 _shutil.copyfileobj(de, para)
@@ -789,18 +903,22 @@ def importar_sons_soltos(biblioteca, origem, licenca, fonte, *, link=None, autor
                             continue
                     ja = biblioteca.obter(_hash(arq), perfil)  # já no acervo: não mede de novo
                     medidas = (ja or {}).get("medidas") or medir_arquivo(arq, "ambiente")  # áudio, sem BPM
-                    palavras = [p for parte in [*rel.parent.parts, rel.stem] for p in _etiqueta(parte).split("-")
-                                if p and not p.isdigit()]
-                    tipo = tipo_do_som(palavras, medidas)
+                    palavras, pasta = _palavras_do_som(rel.stem), _palavras_do_som(*rel.parent.parts)
+                    tipo = tipo_do_som(palavras, medidas, pasta)
                     if tipo is None:
-                        problemas.append(f"{rel.as_posix()}: {medidas.get('duracao_s')} s sem nome de som de "
-                                         "fundo (fica de fora)")
+                        dur = medidas.get("duracao_s")
+                        motivo = "música" if any(_e_musica(p, dur or 0) for p in (palavras, pasta)) else \
+                            f"{dur} s sem nome de som de fundo"
+                        problemas.append(f"{rel.as_posix()}: {motivo} (fica de fora)")
                         continue
-                    nome = "-".join(palavras[-12:]) or "som"
-                    tags, clima = etiquetas(Path(f"{nome}.wav"), Path("."), tipo, medidas)
+                    tags = _etiquetas_do_som(rel, tipo, medidas, ja["tags"] if ja else (),
+                                             do_zip=isinstance(fonte_arq, tuple))
                     ativo = biblioteca.adicionar(arq, licenca, fonte, autor=autor, link=link, titulo=rel.stem,
                                                  tags=tags, perfil=perfil, provedor="acervo",
                                                  parametros={"tipo_acervo": tipo, "origem": rel.as_posix()[:200]})
+                    if ativo["licenca"] != codigo:
+                        problemas.append(f"{rel.as_posix()}: já estava no acervo com a licença {ativo['licenca']}, "
+                                         f"que foi mantida (este pacote é {codigo})")
                     medidas = {**(ativo.get("medidas") or {}), **medidas}
                     biblioteca.gravar_medidas(ativo["hash"], medidas)
                 except (ValueError, OSError, ErroProvedor) as e:
@@ -808,7 +926,10 @@ def importar_sons_soltos(biblioteca, origem, licenca, fonte, *, link=None, autor
                     continue
                 finally:
                     if isinstance(fonte_arq, tuple) and isinstance(arq, Path):
-                        arq.unlink(missing_ok=True)
+                        try:
+                            arq.unlink(missing_ok=True)
+                        except OSError:  # em uso (antivírus): a pasta temporária é limpa no fim
+                            pass
                 ativo["medidas"] = medidas
                 importados.append(ativo)
     finally:

@@ -85,7 +85,9 @@ com fontes que podem ser automatizadas sem quebrar licença nem termos de uso.
   Pixabay), em `dados/sonniss/`.
 - **Importação (`importar-acervo <pasta ou ZIP> --tipo som --licenca sonniss`):** lê os ZIPs sem descompactar no
   disco (cada som passa por um arquivo temporário), recusa caminho inseguro dentro do ZIP e membro maior que 500 MB,
-  e decide o tipo pelo nome e pela duração (`acervo.tipo_do_som`). Licença nova **`sonniss`**: comercial, sem
+  e decide o tipo pelo nome do arquivo e pela duração (`acervo.tipo_do_som`); a pasta, quase sempre o nome da
+  editora ("BOOM Library"), só tira música e confirma som de fundo, e só acima de 10 s. ZIP ou membro ilegível vira
+  aviso e não para a importação. Licença nova **`sonniss`**: comercial, sem
   crédito obrigatório.
 - **Aceite:** um ZIP com whoosh, ambiente de cidade, porta e música vira efeito, ambiente e sonoplastia, e a música
   fica de fora; importar de novo não duplica; a licença fica anotada em `licencas/`.

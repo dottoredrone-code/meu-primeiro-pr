@@ -120,7 +120,8 @@ def comando_importar_acervo(args):
 
     try:
         conferir_licenca(args.licenca)  # licença recusada: nem abre a biblioteca
-        importados, problemas = importar_pasta(carregar_biblioteca(args.config), args.pasta, args.tipo, args.licenca,
+        biblioteca = carregar_biblioteca(args.config)
+        importados, problemas = importar_pasta(biblioteca, args.pasta, args.tipo, args.licenca,
                                                args.fonte, clima=args.clima, link=args.link, autor=args.autor,
                                                arquivo_licenca=args.arquivo_licenca)
     except (ErroLicenca, ErroAcervo, FileNotFoundError) as e:
@@ -130,6 +131,14 @@ def comando_importar_acervo(args):
         print(f"  ⚠ {p}", file=sys.stderr)
     if len(problemas) > 5:
         print(f"  … e mais {len(problemas) - 5} arquivos com problema", file=sys.stderr)
+        if args.tipo == "som":  # pacote grande: a lista do que ficou de fora vai inteira para um arquivo
+            lista = biblioteca.raiz / "importacao-avisos.txt"
+            try:
+                lista.parent.mkdir(parents=True, exist_ok=True)
+                lista.write_text("\n".join([f"Origem: {args.pasta}", *problemas]) + "\n", encoding="utf-8")
+                print(f"  Lista completa: {lista}", file=sys.stderr)
+            except OSError as e:  # a importação já terminou: a lista é só um extra
+                print(f"  ⚠ não consegui gravar a lista completa: {e}", file=sys.stderr)
     if not importados:
         tipo = "" if args.tipo in ("auto", "som") else f" de {args.tipo}"
         motivo = "nada entrou" if problemas else f"nenhum arquivo{tipo} em {args.pasta}"
@@ -153,7 +162,7 @@ def comando_importar_acervo(args):
         if m.get("orientacao"):
             detalhes.append(f"{m['orientacao']} {m['largura']}x{m['altura']}")
         print(f"  · {a['titulo']}: {', '.join(detalhes)}")
-    if any(not any(t.startswith("clima-") for t in a["tags"]) for a in importados):
+    if args.tipo != "som" and any(not any(t.startswith("clima-") for t in a["tags"]) for a in importados):
         print("  Dica: itens sem clima não aparecem na busca por clima; use --clima ao importar.")
     return 0
 
@@ -1040,7 +1049,8 @@ def main(argv=None):
     s.add_argument("--licenca", required=True, help="licença de todos os arquivos (ex.: pixabay, cc0)")
     s.add_argument("--fonte", required=True, help="de onde vieram (ex.: Pixabay)")
     s.add_argument("--clima", choices=["calmo", "alegre", "epico", "tenso", "inspirador", "curioso", "reflexivo"],
-                   help="clima de todos os arquivos (sem isto, vem do nome do arquivo ou da pasta)")
+                   help="clima de todos os arquivos (sem isto, vem do nome do arquivo ou da pasta); não vale "
+                        "com --tipo som")
     s.add_argument("--link", help="página da licença ou da fonte (http/https)")
     s.add_argument("--autor", help="autor (obrigatório em CC BY)")
     s.add_argument("--arquivo-licenca", help="texto da licença da fonte, para guardar uma cópia (D18)")

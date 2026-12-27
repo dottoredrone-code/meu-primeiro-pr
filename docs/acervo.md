@@ -57,7 +57,10 @@ isso os arquivos ficam só em `dados/` (fora do Git) e o `acervo usar` só copia
    ```
    `--tipo som` decide cada arquivo pelo nome e pela duração: até 3 s com nome de efeito (whoosh, impacto…) vira
    efeito; som de fundo pelo nome (ambience, city, rain…) com 8 s ou mais vira ambiente; até 10 s vira
-   sonoplastia; o resto (música, sons longos sem nome de fundo) fica de fora e aparece no aviso. Leva alguns
+   sonoplastia. O nome da pasta (quase sempre a editora) não faz de um som um efeito. Som que já estava no acervo
+   mantém o tipo, o clima e a energia que tinha. O resto (música, sons longos
+   sem nome de fundo) fica de fora e aparece no aviso; com mais de 5 avisos, a lista completa vai para
+   `importacao-avisos.txt`, na pasta da biblioteca. `--clima` não vale aqui: o clima vem do nome. Leva alguns
    minutos: cada som é medido pelo FFmpeg. Importar de novo não duplica nada.
 3. Depois de importar, os ZIPs podem ir para o arquivo morto, se quiser liberar espaço (o acervo guarda a cópia).
 
