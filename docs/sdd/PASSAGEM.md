@@ -31,8 +31,8 @@ acervo: 298 dos 347 sons (45 longos sem uso e 4 gravados baixos demais ficaram d
 batida na porta, teclado, moto e explosão. `acervo testar-sons "<pedido>"` mostra a escolha; os ajustes ficam em
 `config/sons.toml`. Recusas conhecidas de sons que serviriam: "sino batendo", "barco passando" e "motor diesel".
 
-**K32 aprovado (27/12):** chá verde com a voz Kokoro Dora em `saidas/beneficios-do-cha-verde-emporio/`, custo zero. O Diego
-disse que o vídeo do chá verde já foi postado: não oferecer a postagem de novo.
+**K32 aprovado (27/12):** chá verde com a voz Kokoro Dora em `saidas/beneficios-do-cha-verde-emporio/`, custo zero,
+com `capa.jpg` e `post.txt`. Sem registro de que o chá verde já foi postado: o Diego não lembra e vai conferir no perfil.
 
 **Defeito achado, sem cartão ainda:** a voz do Gemini (`gemini-3.8-flash-tts`) lê a instrução de tom em voz alta, porque o Studio
 a manda junto do texto. A documentação do Google pede o tom em campo separado (`speech_metadata.style`). A cadeia `voz`
