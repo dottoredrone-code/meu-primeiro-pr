@@ -32,7 +32,7 @@ batida na porta, teclado, moto e explosão. `acervo testar-sons "<pedido>"` most
 `config/sons.toml`. Recusas conhecidas de sons que serviriam: "sino batendo", "barco passando" e "motor diesel".
 
 **K32 aprovado (27/12):** chá verde com a voz Kokoro Dora em `saidas/beneficios-do-cha-verde-emporio/`, custo zero,
-com `capa.jpg` e `post.txt`. Sem registro de que o chá verde já foi postado: o Diego não lembra e vai conferir no perfil.
+com `capa.jpg` e `post.txt`. Em 27/12 o vídeo não estava no Instagram do Empório; o Facebook não foi conferido.
 
 **Defeito achado, sem cartão ainda:** a voz do Gemini (`gemini-3.8-flash-tts`) lê a instrução de tom em voz alta, porque o Studio
 a manda junto do texto. A documentação do Google pede o tom em campo separado (`speech_metadata.style`). A cadeia `voz`
