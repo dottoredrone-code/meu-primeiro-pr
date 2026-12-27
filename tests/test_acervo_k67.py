@@ -27,7 +27,7 @@ class TestTipoDoSom(unittest.TestCase):
         self.assertEqual(acervo.tipo_do_som(["city", "ambience"], {"duracao_s": 60.0}), "ambiente")
         self.assertEqual(acervo.tipo_do_som(["rain"], {"duracao_s": 9.0}), "ambiente")
         self.assertIsNone(acervo.tipo_do_som(["music", "stinger"], {"duracao_s": 40.0}))
-        self.assertIsNone(acervo.tipo_do_som(["city", "ambience"], {"duracao_s": 900.0}))
+        self.assertIsNone(acervo.tipo_do_som(["city", "ambience"], {"duracao_s": 901.0}))
         self.assertIsNone(acervo.tipo_do_som(["x"], {}))
         self.assertEqual(acervo.tipo_do_som(["ambforest", "dawn"], {"duracao_s": 60.0}), "ambiente")  # estilo UCS
         self.assertIsNone(acervo.tipo_do_som(["ambulance", "siren"], {"duracao_s": 60.0}))
@@ -65,6 +65,23 @@ class TestTipoDoSom(unittest.TestCase):
         self.assertEqual(tipo("Heart Beat", 4.0), "sonoplastia")
         for nome in ("Night City Lofi Beat", "Urban Beat 90 BPM", "Ambivalent Tone"):
             self.assertIsNone(tipo(nome, 60.0), nome)
+
+    def test_fundos_do_pacote_real_e_fora_dos_cortes(self):
+        def tipo(nome, dur, pasta=""):
+            return acervo.tipo_do_som(acervo._palavras_do_som(nome), {"duracao_s": dur}, acervo._palavras_do_som(pasta))
+        for nome, dur, pasta in (("NIG015", 79, "Nigerian Walla"), ("Bar E 001", 623, "Bars & Restaurants Ambience"),
+                                 ("Church Bells, Near Distance", 70, ""), ("CLOCKTick_Crooked Antique Clock", 60, ""),
+                                 ("24 Campfire, Dropping Branches", 120, ""), ("Deep Fridge Hum, Buzz", 266, ""),
+                                 ("TRNElec_Electric Train Passby", 45, "")):
+            self.assertEqual(tipo(nome, dur, pasta), "ambiente", nome)
+        for nome in ("CLOCKTick_Old Clock", "Church Bell Hit One", "MUSCInst_KeyPress64", "Gore Heavy Impact",
+                     "Hit Blood Spill Splat"):
+            self.assertNotEqual(tipo(nome, 2.0), "ambiente", nome)
+        for nome in ("MUSCInst_KeyPress64", "Gore Heavy Impact", "Hit Blood Spill Splat", "Designed Orc Hit",
+                     "FIREWhsh_Whoosh Fire Deep Growl Monster", "Zombies Impact"):
+            self.assertEqual(tipo(nome, 2.0), "sonoplastia", nome)
+        for nome in ("EffectiveTrailer_Booms_Vol2_011", "VEHMoto_Engine Start Leave", "MUSCInst_Sax Solo"):
+            self.assertIsNone(tipo(nome, 17.0), nome)
 
     def test_licenca_sonniss(self):
         codigo, regras = conferir_licenca("sonniss")

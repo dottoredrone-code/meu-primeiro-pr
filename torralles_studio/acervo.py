@@ -732,18 +732,26 @@ def abastecer(roteador, biblioteca, tipo, palavras, *, quantos=2, perfil=None, b
 # Som de fundo (ambiente) em nomes de pacotes profissionais: FUNDO_CERTO basta sozinho, até no nome da pasta;
 # FUNDO_PROVAVEL, na pasta, só vale acima de 10 s ("wind chime" e "car interior door" curtos são sons de ação).
 FUNDO_CERTO = {"ambience", "ambiences", "ambiance", "ambient", "ambiente", "amb", "atmos", "atmosphere",
-               "atmospheres", "atmo", "roomtone", "background", "backgrounds", "bg", "drone"}
+               "atmospheres", "atmo", "roomtone", "background", "backgrounds", "bg", "drone", "walla"}  # walla: vozes de multidão, sem fala clara
 FUNDO_PROVAVEL = {"rain", "wind", "forest", "city", "traffic", "crowd", "night", "birds", "ocean", "waves", "river",
                   "nature", "urban", "storm", "rainstorm", "thunderstorm", "thunder", "chuva", "vento", "cidade",
                   "floresta"}
-FUNDO_LONGO = {"interior", "exterior"}  # só em som com mais de 10 s
+# Só no nome do arquivo e em som com mais de 10 s: curtos, são sons de ação (uma badalada, um tique de relógio).
+FUNDO_LONGO = {"interior", "exterior", "campfire", "bonfire", "bells", "clock", "fridge", "hum", "train", "tram",
+               "subway", "boat", "fireworks", "restaurant", "fogueira", "sinos", "relogio", "geladeira", "trem",
+               "barco", "fogos", "restaurante"}
+# Nunca tocam sozinhos nos cortes, mesmo com nome de efeito ("Gore Impact"): só se o roteiro pedir.
+FORA_DOS_CORTES = {"gore", "blood", "bloody", "orc", "orcs", "creature", "creatures", "monster", "monsters", "zombie",
+                   "zombies", "growl", "growls", "sangue", "criatura", "criaturas", "monstro", "monstros", "zumbi",
+                   "zumbis"}
 # Música fica de fora (pelo nome da pasta, só acima de 10 s: "Acme Music" pode ser a editora):
 # a trilha entra pelo `--tipo trilha`, que mede BPM e voz.
-PALAVRAS_MUSICA = {"music", "musica", "musicas", "musical", "musc", "stinger", "stingers", "soundtrack"}
-MUSICA_LONGA = {"beat", "beats", "bpm", "lofi"}  # só acima de 10 s ("heart beat" curto não é música)
+PALAVRAS_MUSICA = {"music", "musica", "musicas", "musical", "stinger", "stingers", "soundtrack"}
+# Só acima de 10 s: "heart beat" curto não é música, e "MUSCInst" (código UCS) curto é uma nota ou tecla.
+MUSICA_LONGA = {"beat", "beats", "bpm", "lofi", "musc"}
 _NAO_E_AMB = ("ambul", "amber", "ambus", "ambit", "ambig", "ambid", "ambiv", "ambl", "ambro", "ambass")  # inglês
 MAX_MEMBRO_ZIP = 500 * 1024 * 1024  # um som de pacote maior que isso não é um som de efeito ou ambiente
-DURACAO_MAX_AMBIENTE = 600
+DURACAO_MAX_AMBIENTE = 900
 # Limites de uma importação por ZIP (K68): o Sonniss GDC tem ~7,5 GB e algumas centenas de sons.
 MAX_TOTAL_ZIP = 20 * 1024 ** 3
 MAX_SONS_ZIP = 20_000
@@ -812,7 +820,7 @@ def tipo_do_som(palavras, medidas, pasta=()):
     if _e_musica(palavras, dur):
         return None
     palavras, pasta = set(_com_singular(palavras)), set(_com_singular(pasta))
-    de_efeito = bool(palavras & set().union(*FAMILIAS.values()))
+    de_efeito = bool(palavras & set().union(*FAMILIAS.values())) and not palavras & FORA_DOS_CORTES
     if dur <= 3 and de_efeito:
         return "efeito"
     if dur > 10:
