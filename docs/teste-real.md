@@ -35,7 +35,7 @@ Se o juiz de vídeo não conseguir avaliar, ele mostra o motivo real (ex.: model
 python -m torralles_studio testar-voz
 ```
 Grava em `saidas/teste-voz/` a mesma frase (com lh, nh, r e rr) em cada voz pronta e mostra o erro de palavras.
-Ouça os arquivos: a voz do Gemini (`gemini_voz`) deve falar "olha" e "vermelho" certinho. Se aparecer 404, o nome
+Ouça os arquivos: a voz do Gemini (`gemini_voz`) deve falar "olha" e "vermelho" certinho e não pode ler a instrução de tom (K70). Se aparecer 404, o nome
 do modelo TTS em `config/fallbacks.toml` precisa de ajuste (KR1).
 
 **Voz local Kokoro (K42, opcional, D26):** última reserva da cadeia de voz, grátis e no próprio PC.

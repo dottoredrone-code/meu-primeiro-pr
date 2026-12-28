@@ -101,6 +101,7 @@ K07–K10 prontos em 16/10/2026. Falta só o K06 (roda no PC, com a chave do Gem
 | ID | Cartão | Spec | Depende de | Critérios de aceite |
 |---|---|---|---|---|
 | K17 | 🔒 Imagens com consistência entre cenas (Nano Banana 2 / FLUX) | [03](docs/sdd/03-parametros-avaliacao.md) | K01 · K09 · **chaves** | Juízes aprovam consistência e anatomia |
+| K70 | Voz do Gemini sem ler a instrução de tom em voz alta: tom em campo separado, no formato oficial do Google. Código pronto e verificado por agente em 28/12; **não confirmado no Gemini real** | [27](docs/sdd/27-voz-gemini-k70.md) | 🔒 teste real de até US$ 0,02 (o Diego adiou em 28/12) | As 2 frases de 27/12 sem a instrução na fala, ouvidas pelo Diego |
 | K19b | Melhorias que restam do K19 (K19a pronto em 01/12: só a cena 1 pede clipe pago, spec 20) — zoom local já segue a proporção do perfil e o movimento da cena (17/10) | D20 | K01 · K04 · chave fal.ai ✅ (21/11: `FAL_KEY` no `.env`; Kling animou 5 s da cena do chá verde) | Custo dentro do teto; sem congelamento indevido |
 
 ### Camada 4 — Dados e memória (pode começar junto com a Camada 1)

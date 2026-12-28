@@ -187,6 +187,7 @@ custo_usd = 0.008  # KR1 22/12/2026: US$ 9 por 1M tokens de áudio (18 a partir 
 classe = "gemini_voz"
 modelo = "gemini-3.8-flash-tts"
 voz = "Kore"
+tom = "natural e claro, em ritmo de vídeo curto"  # vai em campo separado: não é lido em voz alta (K70)
 chave_env = "GEMINI_API_KEY"
 
 [provedores.edge_tts]

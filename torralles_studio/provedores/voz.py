@@ -129,30 +129,42 @@ class KokoroVoz(Provedor):
 class GeminiVoz(Provedor):
     """Voz do Gemini (TTS) com a mesma chave do texto e do juiz. Fala pt-BR natural e aceita instrução de tom.
 
-    A resposta traz o áudio em base64; o formato vem no próprio mimeType (PCM cru "audio/L16;…rate=24000" vira WAV
-    com o módulo wave; outro formato é gravado como veio). Saída com outra extensão (.mp3) é convertida pelo FFmpeg.
+    O modelo lê em voz alta tudo o que vem em "text": ali vai só a narração, e o tom vai em "style" (K70, spec 27).
+    A resposta traz o áudio em base64, em WAV. PCM cru ("audio/l16") vira WAV com o módulo wave; saída com outra
+    extensão (.mp3) é convertida pelo FFmpeg.
     """
 
     tipo = "voz"
 
     def executar(self, texto, saida):
-        tom = self.cfg.get("tom", "Fale em português do Brasil, com naturalidade, ritmo de vídeo curto e "
-                                   "pronúncia clara (lh, nh, r e rr bem marcados)")
+        fala = {"type": "text", "text": str(texto)}
+        tom = str(self.cfg.get("tom") or "").strip()
+        if tom:
+            fala["annotations"] = [{"type": "speech_metadata", "style": tom}]
         corpo = {
-            "contents": [{"parts": [{"text": f"{tom}: {texto}"}]}],
-            "generationConfig": {"responseModalities": ["AUDIO"],
-                                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {
-                                     "voiceName": self.cfg.get("voz", "Kore")}}}},
+            "model": self.modelo,
+            "input": [{"type": "user_input", "content": [fala]}],
+            "response_format": {"type": "audio", "mime_type": "audio/wav"},
+            "generation_config": {"speech_config": [{"voice": self.cfg.get("voz", "Kore")}]},
+            "store": False,  # o Google não precisa guardar o pedido nem a resposta
         }
-        r = post_json(f"https://generativelanguage.googleapis.com/v1beta/models/{self.modelo}:generateContent",
+        r = post_json("https://generativelanguage.googleapis.com/v1beta/interactions",
                       corpo, {"x-goog-api-key": self.chave}, self.timeout)
+        if isinstance(r, dict) and r.get("status", "completed") != "completed":  # áudio pela metade não serve
+            raise ErroProvedor(f"o Gemini não terminou a fala (status: {str(r['status'])[:40]})")
         try:
-            parte = next(p["inlineData"] for p in r["candidates"][0]["content"]["parts"] if "inlineData" in p)
-        except (KeyError, IndexError, StopIteration, TypeError):
+            audio = [c for passo in r["steps"] if passo and passo.get("type") == "model_output"
+                     for c in passo.get("content") or [] if c.get("type") == "audio"][-1]
+            dados = base64.b64decode(audio["data"])
+        except (KeyError, IndexError, TypeError, AttributeError, ValueError):
             raise ErroProvedor("o Gemini não devolveu áudio") from None
-        dados, mime = base64.b64decode(parte["data"]), str(parte.get("mimeType", "")).lower()
         if not dados:
             raise ErroProvedor("o Gemini devolveu áudio vazio")
+        mime = str(audio.get("mime_type") or "").lower()
+        if dados[:4] == b"RIFF":  # o formato padrão é WAV, e a resposta pode não dizer
+            mime = "audio/wav"
+        elif audio.get("sample_rate") and "rate=" not in mime:
+            mime += f";rate={audio['sample_rate']}"
         return _gravar_audio(dados, mime, Path(saida))
 
 
@@ -169,7 +181,9 @@ def _gravar_audio(dados, mime, saida):
         tipo = mime.split(";")[0].strip()
         if tipo in ("audio/l16", "audio/pcm"):  # PCM cru: 16 bits, little-endian, mono; taxa no mimeType
             achada = re.search(r"rate=(\d+)", mime)
-            taxa = int(achada.group(1)) if achada else 24000  # padrão do Gemini TTS quando o mime não diz
+            taxa = int(achada.group(1)[:9]) if achada else 24000  # padrão do Gemini TTS quando o mime não diz
+            if not 8000 <= taxa <= 192000:
+                raise ErroProvedor(f"o áudio veio com uma taxa inválida ({taxa} Hz)")
             bruto = Path(pasta) / "voz.wav"
             with wave.open(str(bruto), "wb") as w:
                 w.setnchannels(1)
